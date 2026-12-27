@@ -1,12 +1,12 @@
+import { useEffect, useState } from 'react';
 import { getTileById } from '../../data/boardData';
 import {
-  canBuildOnTile,
-  canMortgageTile,
-  canSellOnTile,
-  canUnmortgageTile,
+  canSellHouseOnTile,
+  canSellProperty,
   getOwnedTileIds,
   hasCompleteColorGroup,
 } from '../../engine/selectors';
+import { useRotatedDragScroll } from '../../hooks/useRotatedDragScroll';
 import type { GameAction, GameState, PlayerId } from '../../types/game';
 import {
   BuildIcon,
@@ -38,6 +38,15 @@ export function PropertyManagerOverlay({
   onDispatch,
   onClose,
 }: PropertyManagerOverlayProps) {
+  const [confirmSellTileId, setConfirmSellTileId] = useState<number | null>(null);
+  const scrollRef = useRotatedDragScroll<HTMLDivElement>(playerId);
+
+  useEffect(() => {
+    if (confirmSellTileId === null) return;
+    const timer = window.setTimeout(() => setConfirmSellTileId(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [confirmSellTileId]);
+
   const player = state.players[playerId];
   const ownedIds = sortOwnedTileIds(getOwnedTileIds(state, playerId));
   const debtForPlayer =
@@ -46,23 +55,22 @@ export function PropertyManagerOverlay({
       : null;
   const shortfall = debtForPlayer ? Math.max(0, debtForPlayer.amount - player.cash) : 0;
 
+  const handleSellPropertyTap = (tileId: number, allowed: boolean) => {
+    if (!allowed) return;
+    if (confirmSellTileId !== tileId) {
+      setConfirmSellTileId(tileId);
+      return;
+    }
+    setConfirmSellTileId(null);
+    onDispatch({ type: 'SELL_PROPERTY', playerId, tileId });
+  };
+
   return (
-    <div className="pp-overlay" role="region" aria-label="Quản lý nhà và thế chấp">
+    <div className="pp-overlay" role="region" aria-label="Bán nhà và đất">
       <div className="pp-overlay-head">
         <div className="pp-overlay-title">
           <BuildIcon size={15} />
-          <span>Quản lý Nhà / Thế chấp</span>
-          <span className="pp-pm-stock">
-            <span className="pp-pm-stock-item">
-              <HouseSvg size={12} />
-              <span>Nhà: {state.bankHouses}</span>
-            </span>
-            <span style={{ color: '#9C9178' }}>•</span>
-            <span className="pp-pm-stock-item">
-              <HotelSvg size={13} />
-              <span>KS: {state.bankHotels}</span>
-            </span>
-          </span>
+          <span>Bán nhà / Đất</span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -103,10 +111,11 @@ export function PropertyManagerOverlay({
             Bạn chưa sở hữu bất động sản nào.
           </div>
         ) : (
-          <div className="pp-pm-scroll">
+          <div ref={scrollRef} className="pp-pm-scroll">
             {ownedIds.map((tileId) => {
               const tile = getTileById(tileId);
               const ownership = state.properties[tileId];
+              const houses = ownership?.houses ?? 0;
               const isProperty = tile.type === 'property';
               const bandColor = getTileBandColor(tile);
               const headerInk = isLightColor(bandColor) ? '#1C1F1D' : '#FFFDF8';
@@ -115,21 +124,19 @@ export function PropertyManagerOverlay({
                   ? hasCompleteColorGroup(state, playerId, tile.colorGroup)
                   : false;
 
-              const buildCheck = canBuildOnTile(state, playerId, tileId);
-              const sellCheck = canSellOnTile(state, playerId, tileId);
-              const mortgageCheck = canMortgageTile(state, playerId, tileId);
-              const unmortgageCheck = canUnmortgageTile(state, playerId, tileId);
+              const sellHouseCheck = canSellHouseOnTile(state, playerId, tileId);
+              const sellPropCheck = canSellProperty(state, playerId, tileId);
 
               const houseCost = tile.houseCost ?? 0;
-              const sellRefund = sellCheck.refund ?? Math.floor(houseCost / 2);
-              const mortgageVal = mortgageCheck.value ?? tile.mortgageValue ?? 0;
-              const unmortgageCost = unmortgageCheck.cost ?? tile.unmortgageCost ?? 0;
+              const houseRefund = sellHouseCheck.refund ?? Math.floor(houseCost / 2);
+              const fallbackLandValue = tile.sellValue ?? Math.floor((tile.price ?? 0) / 2);
+              const totalSellValue =
+                sellPropCheck.totalValue ??
+                fallbackLandValue + Math.floor((houses * houseCost) / 2);
+              const isConfirming = confirmSellTileId === tileId;
 
               return (
-                <div
-                  key={tileId}
-                  className={`pp-pm-card ${ownership?.mortgaged ? 'pp-pm-card--mortgaged' : ''}`}
-                >
+                <div key={tileId} className="pp-pm-card">
                   <div
                     className="pp-pm-card-head"
                     style={{ background: bandColor, color: headerInk }}
@@ -141,17 +148,15 @@ export function PropertyManagerOverlay({
                   </div>
 
                   <div className="pp-pm-card-status">
-                    {ownership?.mortgaged ? (
-                      <span className="pp-tc-tag">THẾ CHẤP</span>
-                    ) : isProperty ? (
+                    {isProperty ? (
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                        {ownership.houses === 5 ? (
+                        {houses === 5 ? (
                           <>
                             <HotelSvg size={14} />
                             <span style={{ color: '#C8282B', fontSize: 9.5 }}>KS</span>
                           </>
-                        ) : ownership.houses > 0 ? (
-                          Array.from({ length: ownership.houses }).map((_, idx) => (
+                        ) : houses > 0 ? (
+                          Array.from({ length: houses }).map((_, idx) => (
                             <HouseSvg key={idx} size={12} />
                           ))
                         ) : (
@@ -175,69 +180,47 @@ export function PropertyManagerOverlay({
                     </span>
                   </div>
 
-                  {ownership?.mortgaged ? (
-                    <div className="pp-pm-card-btns pp-pm-card-btns--single">
-                      <button
-                        type="button"
-                        className="pp-pm-btn pp-pm-btn--unmortgage"
-                        disabled={!unmortgageCheck.allowed}
-                        title={unmortgageCheck.reason}
-                        onClick={() =>
-                          onDispatch({ type: 'UNMORTGAGE_PROPERTY', playerId, tileId })
-                        }
-                      >
-                        Chuộc (-{formatCash(unmortgageCost)})
-                      </button>
-                    </div>
-                  ) : isProperty ? (
+                  {isProperty && houses > 0 ? (
                     <div className="pp-pm-card-btns">
                       <button
                         type="button"
-                        className="pp-pm-btn pp-pm-btn--build"
-                        disabled={!buildCheck.allowed}
-                        title={buildCheck.reason}
-                        onClick={() =>
-                          onDispatch({ type: 'BUILD_HOUSE', playerId, tileId })
-                        }
-                      >
-                        +Nhà {formatCash(houseCost)}
-                      </button>
-                      <button
-                        type="button"
                         className="pp-pm-btn pp-pm-btn--sell"
-                        disabled={!sellCheck.allowed}
-                        title={sellCheck.reason}
+                        disabled={!sellHouseCheck.allowed}
+                        title={sellHouseCheck.reason}
                         onClick={() =>
                           onDispatch({ type: 'SELL_HOUSE', playerId, tileId })
                         }
                       >
-                        -Nhà {formatCash(sellRefund)}
+                        {houses === 5
+                          ? `-KS (+${formatCash(houseRefund)})`
+                          : `-1 Nhà (+${formatCash(houseRefund)})`}
                       </button>
                       <button
                         type="button"
-                        className="pp-pm-btn pp-pm-btn--mortgage"
-                        style={{ gridColumn: '1 / -1' }}
-                        disabled={!mortgageCheck.allowed}
-                        title={mortgageCheck.reason}
-                        onClick={() =>
-                          onDispatch({ type: 'MORTGAGE_PROPERTY', playerId, tileId })
-                        }
+                        className={`pp-pm-btn ${isConfirming ? 'pp-pm-btn--confirm' : 'pp-pm-btn--sell-land'}`}
+                        disabled={!sellPropCheck.allowed}
+                        title={sellPropCheck.reason}
+                        onClick={() => handleSellPropertyTap(tileId, sellPropCheck.allowed)}
                       >
-                        Thế chấp (+{formatCash(mortgageVal)})
+                        {isConfirming
+                          ? 'Xác nhận?'
+                          : `Bán đất (+${formatCash(totalSellValue)})`}
                       </button>
                     </div>
                   ) : (
                     <div className="pp-pm-card-btns pp-pm-card-btns--single">
                       <button
                         type="button"
-                        className="pp-pm-btn pp-pm-btn--mortgage"
-                        disabled={!mortgageCheck.allowed}
-                        title={mortgageCheck.reason}
-                        onClick={() =>
-                          onDispatch({ type: 'MORTGAGE_PROPERTY', playerId, tileId })
-                        }
+                        className={`pp-pm-btn ${isConfirming ? 'pp-pm-btn--confirm' : 'pp-pm-btn--sell-land'}`}
+                        disabled={!sellPropCheck.allowed}
+                        title={sellPropCheck.reason}
+                        onClick={() => handleSellPropertyTap(tileId, sellPropCheck.allowed)}
                       >
-                        Thế chấp (+{formatCash(mortgageVal)})
+                        {isConfirming
+                          ? 'Xác nhận?'
+                          : isProperty
+                            ? `Bán đất (+${formatCash(totalSellValue)})`
+                            : `Bán (+${formatCash(totalSellValue)})`}
                       </button>
                     </div>
                   )}

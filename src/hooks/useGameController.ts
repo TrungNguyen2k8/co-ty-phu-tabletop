@@ -23,10 +23,9 @@ const STEP_MS = 140;
 const CASH_EVENT_MS = 1600;
 
 const BUILD_AUDIO_ACTIONS = new Set<GameAction['type']>([
-  'BUILD_HOUSE',
+  'BUILD_CURRENT_TILE',
   'SELL_HOUSE',
-  'MORTGAGE_PROPERTY',
-  'UNMORTGAGE_PROPERTY',
+  'SELL_PROPERTY',
 ]);
 
 function initGameState(): GameState {
@@ -450,8 +449,10 @@ export function useGameController(): GameController {
     dicePrompt = 'Đổ ×10';
   } else if (state.phase === 'JAIL_DECISION') {
     dicePrompt = 'Đổ đôi ra tù';
-  } else if (state.phase === 'AWAIT_ROLL' && state.consecutiveDoubles > 0) {
-    dicePrompt = 'Đổ lại!';
+  } else if (state.phase === 'AWAIT_ROLL' && state.consecutiveDoubles >= 2) {
+    dicePrompt = 'Đôi 2/3 — Cẩn thận!';
+  } else if (state.phase === 'AWAIT_ROLL' && state.consecutiveDoubles === 1) {
+    dicePrompt = 'Đổ lại (Đôi 1/3)!';
   }
 
   return {

@@ -38,19 +38,6 @@ export function hasCompleteColorGroup(
   return COLOR_GROUP_TILES[group].every((id) => state.properties[id]?.owner === playerId);
 }
 
-export function isColorGroupMortgaged(state: GameState, group: ColorGroup): boolean {
-  return COLOR_GROUP_TILES[group].some((id) => state.properties[id]?.mortgaged === true);
-}
-
-export function hasAnyBuildingsInGroup(state: GameState, group: ColorGroup): boolean {
-  return COLOR_GROUP_TILES[group].some((id) => (state.properties[id]?.houses ?? 0) > 0);
-}
-
-export function getSellHotelTargetLevel(state: GameState): 0 | 1 | 2 | 3 | 4 {
-  if (state.bankHouses >= 4) return 4;
-  return Math.max(0, state.bankHouses) as 0 | 1 | 2 | 3;
-}
-
 function canPlayerManageInPhase(state: GameState, playerId: PlayerId): { allowed: boolean; reason?: string } {
   if (!MANAGEMENT_PHASES.has(state.phase)) {
     return { allowed: false, reason: 'Không thể thao tác tài sản ở giai đoạn này.' };
@@ -70,54 +57,42 @@ function canPlayerManageInPhase(state: GameState, playerId: PlayerId): { allowed
   return { allowed: true };
 }
 
-export function canBuildOnTile(
+export function canBuildOnCurrentTile(
   state: GameState,
   playerId: PlayerId,
   tileId: number,
-): { allowed: boolean; reason?: string } {
-  const phaseCheck = canPlayerManageInPhase(state, playerId);
-  if (!phaseCheck.allowed) return phaseCheck;
+): { allowed: boolean; reason?: string; cost?: number; nextHouses?: 1 | 2 | 3 | 4 | 5 } {
+  if (
+    state.phase !== 'AWAIT_BUILD_DECISION' ||
+    state.currentPlayerId !== playerId ||
+    state.activeTileId !== tileId
+  ) {
+    return { allowed: false, reason: 'Không thể xây nhà ở ô này lúc này.' };
+  }
 
   const tile = getTileById(tileId);
   const prop = state.properties[tileId];
-  if (tile.type !== 'property' || !tile.colorGroup || tile.houseCost === undefined) {
+  if (tile.type !== 'property' || tile.houseCost === undefined) {
     return { allowed: false, reason: 'Ô này không thể xây nhà.' };
   }
   if (!prop || prop.owner !== playerId) {
     return { allowed: false, reason: 'Bạn không sở hữu ô đất này.' };
   }
-  if (!hasCompleteColorGroup(state, playerId, tile.colorGroup)) {
-    return { allowed: false, reason: 'Cần sở hữu trọn bộ màu để xây nhà.' };
-  }
-  if (isColorGroupMortgaged(state, tile.colorGroup)) {
-    return { allowed: false, reason: 'Không thể xây nhà khi có ô trong nhóm đang thế chấp.' };
-  }
   if (prop.houses >= 5) {
     return { allowed: false, reason: 'Ô này đã đạt cấp khách sạn tối đa.' };
   }
-
-  const groupIds = COLOR_GROUP_TILES[tile.colorGroup];
-  const minHouses = Math.min(...groupIds.map((id) => state.properties[id]?.houses ?? 0));
-  if (prop.houses > minHouses) {
-    return { allowed: false, reason: 'Phải xây đều các ô trong cùng nhóm màu.' };
-  }
-
-  if (prop.houses === 4) {
-    if (state.bankHotels <= 0) {
-      return { allowed: false, reason: 'Ngân hàng đã hết khách sạn.' };
-    }
-  } else if (state.bankHouses <= 0) {
-    return { allowed: false, reason: 'Ngân hàng đã hết nhà.' };
-  }
-
   if (state.players[playerId].cash < tile.houseCost) {
     return { allowed: false, reason: 'Không đủ tiền để xây.' };
   }
 
-  return { allowed: true };
+  return {
+    allowed: true,
+    cost: tile.houseCost,
+    nextHouses: (prop.houses + 1) as 1 | 2 | 3 | 4 | 5,
+  };
 }
 
-export function canSellOnTile(
+export function canSellHouseOnTile(
   state: GameState,
   playerId: PlayerId,
   tileId: number,
@@ -127,7 +102,7 @@ export function canSellOnTile(
 
   const tile = getTileById(tileId);
   const prop = state.properties[tileId];
-  if (tile.type !== 'property' || !tile.colorGroup || tile.houseCost === undefined) {
+  if (tile.type !== 'property' || tile.houseCost === undefined) {
     return { allowed: false, reason: 'Ô này không có nhà để bán.' };
   }
   if (!prop || prop.owner !== playerId) {
@@ -137,72 +112,41 @@ export function canSellOnTile(
     return { allowed: false, reason: 'Ô này chưa có nhà để bán.' };
   }
 
-  const groupIds = COLOR_GROUP_TILES[tile.colorGroup];
-  const maxHouses = Math.max(...groupIds.map((id) => state.properties[id]?.houses ?? 0));
-  if (prop.houses < maxHouses) {
-    return { allowed: false, reason: 'Phải bán đều các ô trong cùng nhóm màu.' };
-  }
-
-  const targetHouses: 0 | 1 | 2 | 3 | 4 =
-    prop.houses === 5 ? getSellHotelTargetLevel(state) : ((prop.houses - 1) as 0 | 1 | 2 | 3 | 4);
-  const housesDropped = prop.houses - targetHouses;
-  const refund = Math.floor((housesDropped * tile.houseCost) / 2);
+  const targetHouses = (prop.houses - 1) as 0 | 1 | 2 | 3 | 4;
+  const refund = Math.floor(tile.houseCost / 2);
 
   return { allowed: true, refund, targetHouses };
 }
 
-export function canMortgageTile(
+export function canSellProperty(
   state: GameState,
   playerId: PlayerId,
   tileId: number,
-): { allowed: boolean; reason?: string; value?: number } {
+): {
+  allowed: boolean;
+  reason?: string;
+  totalValue?: number;
+  landValue?: number;
+  buildingsValue?: number;
+} {
   const phaseCheck = canPlayerManageInPhase(state, playerId);
   if (!phaseCheck.allowed) return phaseCheck;
 
   const tile = getTileById(tileId);
   const prop = state.properties[tileId];
-  if (tile.mortgageValue === undefined) {
-    return { allowed: false, reason: 'Ô này không thể thế chấp.' };
+  if (tile.price === undefined) {
+    return { allowed: false, reason: 'Ô này không thể bán.' };
   }
   if (!prop || prop.owner !== playerId) {
     return { allowed: false, reason: 'Bạn không sở hữu ô này.' };
   }
-  if (prop.mortgaged) {
-    return { allowed: false, reason: 'Ô này đã được thế chấp.' };
-  }
-  if (tile.colorGroup && hasAnyBuildingsInGroup(state, tile.colorGroup)) {
-    return { allowed: false, reason: 'Phải bán hết nhà trong nhóm màu trước khi thế chấp.' };
-  }
 
-  return { allowed: true, value: tile.mortgageValue };
-}
+  const landValue = tile.sellValue ?? Math.floor(tile.price / 2);
+  const buildingsValue =
+    prop.houses > 0 && tile.houseCost ? Math.floor((prop.houses * tile.houseCost) / 2) : 0;
+  const totalValue = landValue + buildingsValue;
 
-export function canUnmortgageTile(
-  state: GameState,
-  playerId: PlayerId,
-  tileId: number,
-): { allowed: boolean; reason?: string; cost?: number } {
-  const phaseCheck = canPlayerManageInPhase(state, playerId);
-  if (!phaseCheck.allowed) return phaseCheck;
-
-  const tile = getTileById(tileId);
-  const prop = state.properties[tileId];
-  if (tile.mortgageValue === undefined) {
-    return { allowed: false, reason: 'Ô này không thể chuộc.' };
-  }
-  if (!prop || prop.owner !== playerId) {
-    return { allowed: false, reason: 'Bạn không sở hữu ô này.' };
-  }
-  if (!prop.mortgaged) {
-    return { allowed: false, reason: 'Ô này không ở trạng thái thế chấp.' };
-  }
-
-  const cost = tile.unmortgageCost ?? Math.ceil((tile.mortgageValue * 11) / 10);
-  if (state.players[playerId].cash < cost) {
-    return { allowed: false, reason: 'Không đủ tiền để chuộc tài sản.' };
-  }
-
-  return { allowed: true, cost };
+  return { allowed: true, totalValue, landValue, buildingsValue };
 }
 
 export function canTradeTile(
@@ -218,8 +162,8 @@ export function canTradeTile(
   if (!prop || prop.owner !== playerId) {
     return { allowed: false, reason: 'Người chơi không sở hữu ô này.' };
   }
-  if (tile.colorGroup && hasAnyBuildingsInGroup(state, tile.colorGroup)) {
-    return { allowed: false, reason: 'Không thể giao dịch ô thuộc nhóm màu đang có nhà.' };
+  if (prop.houses > 0) {
+    return { allowed: false, reason: 'Không thể giao dịch ô đang có nhà.' };
   }
   return { allowed: true };
 }
@@ -241,7 +185,7 @@ export function computeIncomeTax10Percent(state: GameState, playerId: PlayerId):
 
 /**
  * Net worth for rankings and Victory screen:
- * cash + (mortgaged ? mortgageValue : price) + full building cost (houses * houseCost, hotel = 5).
+ * cash + purchase price of owned tiles + full building cost (houses * houseCost, hotel = 5).
  */
 export function computeNetWorth(state: GameState, playerId: PlayerId): number {
   const player = state.players[playerId];
@@ -250,14 +194,14 @@ export function computeNetWorth(state: GameState, playerId: PlayerId): number {
     const tile = getTileById(tileId);
     const prop = state.properties[tileId];
     if (!prop) continue;
-    total += prop.mortgaged ? (tile.mortgageValue ?? 0) : (tile.price ?? 0);
+    total += tile.price ?? 0;
     total += prop.houses * (tile.houseCost ?? 0);
   }
   return total;
 }
 
 /**
- * Maximum cash a player could raise by selling all buildings at 50% and mortgaging all unmortgaged tiles.
+ * Maximum cash a player could raise by selling all properties and buildings at 50%.
  */
 export function computeMaxLiquidatableCash(state: GameState, playerId: PlayerId): number {
   const player = state.players[playerId];
@@ -265,13 +209,11 @@ export function computeMaxLiquidatableCash(state: GameState, playerId: PlayerId)
   for (const tileId of getOwnedTileIds(state, playerId)) {
     const tile = getTileById(tileId);
     const prop = state.properties[tileId];
-    if (!prop) continue;
-    if (prop.houses > 0 && tile.houseCost !== undefined) {
-      total += Math.floor((prop.houses * tile.houseCost) / 2);
-    }
-    if (!prop.mortgaged && tile.mortgageValue !== undefined) {
-      total += tile.mortgageValue;
-    }
+    if (!prop || tile.price === undefined) continue;
+    const landValue = tile.sellValue ?? Math.floor(tile.price / 2);
+    const buildingsValue =
+      prop.houses > 0 && tile.houseCost ? Math.floor((prop.houses * tile.houseCost) / 2) : 0;
+    total += landValue + buildingsValue;
   }
   return total;
 }
@@ -284,7 +226,7 @@ export function computeRent(
 ): number {
   const tile = getTileById(tileId);
   const prop = state.properties[tileId];
-  if (!prop || !prop.owner || prop.mortgaged) return 0;
+  if (!prop || !prop.owner) return 0;
 
   if (tile.type === 'property') {
     if (!tile.rents) return 0;

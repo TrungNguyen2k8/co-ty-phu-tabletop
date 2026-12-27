@@ -62,10 +62,6 @@ export function Board({
             canRoll={canRollDice}
             dicePrompt={dicePrompt}
             onRoll={onRollDice}
-            bankHouses={state.bankHouses}
-            bankHotels={state.bankHotels}
-            chanceCount={state.chanceDeck.length}
-            communityCount={state.communityDeck.length}
             soundEnabled={soundEnabled}
             isFullscreen={isFullscreen}
             onToggleSound={onToggleSound}

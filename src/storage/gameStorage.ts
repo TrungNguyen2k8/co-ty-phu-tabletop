@@ -1,8 +1,8 @@
 import { PURCHASABLE_TILE_IDS } from '../data/boardData';
 import type { GamePhase, GameState, PlayerId, PlayerState, PropertyOwnership } from '../types/game';
 
-export const STORAGE_KEY = 'co-ty-phu-tabletop:v2';
-export const LEGACY_STORAGE_KEYS = ['co-ty-phu-tabletop:v1'] as const;
+export const STORAGE_KEY = 'co-ty-phu-tabletop:v3';
+export const LEGACY_STORAGE_KEYS = ['co-ty-phu-tabletop:v1', 'co-ty-phu-tabletop:v2'] as const;
 export const PREFS_KEY = 'co-ty-phu-tabletop:prefs:v1';
 
 const VALID_PHASES = new Set<GamePhase>([
@@ -10,6 +10,7 @@ const VALID_PHASES = new Set<GamePhase>([
   'JAIL_DECISION',
   'AWAIT_ROLL',
   'AWAIT_BUY_DECISION',
+  'AWAIT_BUILD_DECISION',
   'CARD_DISPLAY',
   'AWAIT_UTILITY_CARD_ROLL',
   'TAX_CHOICE',
@@ -61,7 +62,7 @@ function isValidPropertyOwnership(value: unknown): value is PropertyOwnership {
     Number.isInteger(value.houses) &&
     value.houses >= 0 &&
     value.houses <= 5;
-  return ownerOk && housesOk && typeof value.mortgaged === 'boolean';
+  return ownerOk && housesOk;
 }
 
 function isNumberArray(value: unknown): value is number[] {
@@ -81,14 +82,7 @@ function isValidGameState(value: unknown): value is GameState {
   if (!isPlayerId(value.currentPlayerId)) {
     return false;
   }
-  if (
-    typeof value.turn !== 'number' ||
-    !Number.isFinite(value.turn) ||
-    typeof value.bankHouses !== 'number' ||
-    !Number.isFinite(value.bankHouses) ||
-    typeof value.bankHotels !== 'number' ||
-    !Number.isFinite(value.bankHotels)
-  ) {
+  if (typeof value.turn !== 'number' || !Number.isFinite(value.turn)) {
     return false;
   }
   if (!isRecord(value.players)) {

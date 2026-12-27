@@ -67,14 +67,9 @@ export function TitleDeedModal({
   const headerColor = isLightHex(headerBg) ? '#1C1F1D' : '#FFFDF8';
 
   const houses = ownership?.houses ?? 0;
-  const mortgaged = ownership?.mortgaged ?? false;
-  const mortgageValue =
-    tile.mortgageValue ?? (tile.price ? tile.price / 2 : undefined);
-  const unmortgageCost =
-    tile.unmortgageCost ??
-    (mortgageValue !== undefined
-      ? Math.ceil((mortgageValue * 11) / 10)
-      : undefined);
+  const sellValue =
+    tile.sellValue ??
+    (typeof tile.price === 'number' ? Math.floor(tile.price / 2) : undefined);
 
   const rotationClass =
     activePlayerId === 'p1' ? 'title-deed-card--p1' : 'title-deed-card--p2';
@@ -121,7 +116,7 @@ export function TitleDeedModal({
         )}
 
         {/* Ownership & status badges */}
-        {(ownerName || mortgaged || hasMonopoly || houses > 0 || tile.price) && (
+        {(ownerName || hasMonopoly || houses > 0 || tile.price) && (
           <div className="title-deed-status-row">
             {typeof tile.price === 'number' && (
               <span className="title-deed-badge">Giá: ${tile.price}</span>
@@ -165,11 +160,6 @@ export function TitleDeedModal({
                 <HouseSvg size={11} /> {houses} nhà
               </span>
             )}
-            {mortgaged && (
-              <span className="title-deed-badge title-deed-badge--mortgaged">
-                ĐÃ THẾ CHẤP
-              </span>
-            )}
           </div>
         )}
 
@@ -177,31 +167,31 @@ export function TitleDeedModal({
         {isProperty && tile.rents && (
           <table className="title-deed-rents">
             <tbody>
-              <tr className={!mortgaged && !hasMonopoly && houses === 0 ? 'is-current' : ''}>
+              <tr className={!hasMonopoly && houses === 0 ? 'is-current' : ''}>
                 <td>Đất trống</td>
                 <td>${tile.rents[0]}</td>
               </tr>
-              <tr className={!mortgaged && hasMonopoly && houses === 0 ? 'is-current' : ''}>
+              <tr className={hasMonopoly && houses === 0 ? 'is-current' : ''}>
                 <td>Đủ bộ màu (×2)</td>
                 <td>${tile.rents[0] * 2}</td>
               </tr>
-              <tr className={!mortgaged && houses === 1 ? 'is-current' : ''}>
+              <tr className={houses === 1 ? 'is-current' : ''}>
                 <td>Với 1 nhà</td>
                 <td>${tile.rents[1]}</td>
               </tr>
-              <tr className={!mortgaged && houses === 2 ? 'is-current' : ''}>
+              <tr className={houses === 2 ? 'is-current' : ''}>
                 <td>Với 2 nhà</td>
                 <td>${tile.rents[2]}</td>
               </tr>
-              <tr className={!mortgaged && houses === 3 ? 'is-current' : ''}>
+              <tr className={houses === 3 ? 'is-current' : ''}>
                 <td>Với 3 nhà</td>
                 <td>${tile.rents[3]}</td>
               </tr>
-              <tr className={!mortgaged && houses === 4 ? 'is-current' : ''}>
+              <tr className={houses === 4 ? 'is-current' : ''}>
                 <td>Với 4 nhà</td>
                 <td>${tile.rents[4]}</td>
               </tr>
-              <tr className={!mortgaged && houses === 5 ? 'is-current' : ''}>
+              <tr className={houses === 5 ? 'is-current' : ''}>
                 <td>Với Khách sạn</td>
                 <td>${tile.rents[5]}</td>
               </tr>
@@ -272,16 +262,10 @@ export function TitleDeedModal({
                 <strong>${tile.houseCost}</strong>
               </>
             )}
-            {typeof mortgageValue === 'number' && (
+            {typeof sellValue === 'number' && (
               <>
-                <span>Giá trị thế chấp (50%)</span>
-                <strong>${mortgageValue}</strong>
-              </>
-            )}
-            {typeof unmortgageCost === 'number' && (
-              <>
-                <span>Chuộc lại (110%)</span>
-                <strong>${unmortgageCost}</strong>
+                <span>Giá bán lại (50%)</span>
+                <strong>${sellValue}</strong>
               </>
             )}
           </div>
@@ -289,7 +273,7 @@ export function TitleDeedModal({
 
         {isProperty && (
           <p className="title-deed-note">
-            Xây dựng đều tay trên các ô cùng màu. Phải bán hết nhà trước khi thế chấp hoặc giao dịch.
+            Dừng vào ô của mình để xây từng cấp (tối đa Khách sạn). Có thể bán lại nhà hoặc bán đất cho Ngân hàng với giá 50%.
           </p>
         )}
 

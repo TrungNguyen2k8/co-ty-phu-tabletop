@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getTileById } from '../../data/boardData';
 import { getOwnedTileIds, hasCompleteColorGroup } from '../../engine/selectors';
+import { useRotatedDragScroll } from '../../hooks/useRotatedDragScroll';
 import type { CashEvent, GameAction, GameState, PlayerId } from '../../types/game';
 import {
   BuildIcon,
@@ -13,6 +14,7 @@ import {
   TradeIcon,
   WaterSvg,
 } from '../icons/GameIcons';
+import { BuildDecisionOverlay } from './BuildDecisionOverlay';
 import { BuyDecisionOverlay } from './BuyDecisionOverlay';
 import { CardOverlay } from './CardOverlay';
 import { ConfirmNewGameOverlay } from './ConfirmNewGameOverlay';
@@ -60,6 +62,7 @@ export function PlayerPanel({
   onJailRollRequest,
 }: PlayerPanelProps) {
   const [showPropertyManager, setShowPropertyManager] = useState(false);
+  const propsScrollRef = useRotatedDragScroll<HTMLDivElement>(playerId);
 
   const player = state.players[playerId];
   const { phase, trade, pendingDebt } = state;
@@ -180,6 +183,17 @@ export function PlayerPanel({
       );
     }
 
+    if (phase === 'AWAIT_BUILD_DECISION' && state.activeTileId !== null) {
+      return (
+        <BuildDecisionOverlay
+          state={state}
+          tileId={state.activeTileId}
+          playerId={playerId}
+          onDispatch={onDispatch}
+        />
+      );
+    }
+
     if (phase === 'CARD_DISPLAY' && state.activeCard) {
       return (
         <CardOverlay
@@ -224,7 +238,11 @@ export function PlayerPanel({
           disabled={isAnimatingMove || isDiceRolling}
           onClick={onRollDiceRequest}
         >
-          {isDoubleRetry ? 'Đổ lại (Đổ đôi!)' : 'Chạm xúc xắc giữa bàn'}
+          {isDoubleRetry
+            ? state.consecutiveDoubles >= 2
+              ? 'Đổ lại (Đôi 2/3 — Cẩn thận tù!)'
+              : 'Đổ lại (Đổ đôi 1/3!)'
+            : 'Chạm xúc xắc giữa bàn'}
         </button>
       );
     }
@@ -291,6 +309,17 @@ export function PlayerPanel({
         </div>
 
         <div className="pp-header-right">
+          {isTurnOwner && state.consecutiveDoubles > 0 && !player.inJail && (
+            state.consecutiveDoubles >= 2 ? (
+              <span className="pp-mini-pill pp-mini-pill--doubles-warn">
+                ĐÔI 2/3 • CẨN THẬN TÙ!
+              </span>
+            ) : (
+              <span className="pp-mini-pill pp-mini-pill--doubles">
+                ĐÔI 1/3
+              </span>
+            )
+          )}
           {player.inJail && (
             <span className="pp-mini-pill pp-mini-pill--jail">
               Ở TÙ {Math.min(player.jailTurns + 1, 3)}/3
@@ -309,7 +338,7 @@ export function PlayerPanel({
 
       {/* Middle strip: owned property chips + 1-line log */}
       <div className="pp-middle">
-        <div className="pp-props-scroll" role="list" aria-label="Tài sản đang sở hữu">
+        <div ref={propsScrollRef} className="pp-props-scroll" role="list" aria-label="Tài sản đang sở hữu">
           {ownedTileIds.length === 0 ? (
             <div className="pp-props-empty">
               Chưa sở hữu bất động sản — đổ xúc xắc để bắt đầu mua đất
@@ -329,11 +358,9 @@ export function PlayerPanel({
                   key={tileId}
                   type="button"
                   role="listitem"
-                  className={`pp-prop-chip ${ownership?.mortgaged ? 'pp-prop-chip--mortgaged' : ''} ${
-                    hasMonopoly && !ownership?.mortgaged ? 'pp-prop-chip--monopoly' : ''
-                  }`}
+                  className={`pp-prop-chip ${hasMonopoly ? 'pp-prop-chip--monopoly' : ''}`}
                   onClick={() => onInspectTile(tileId)}
-                  aria-label={`${tile.name}${ownership?.mortgaged ? ' (đang thế chấp)' : ''}`}
+                  aria-label={tile.name}
                 >
                   <div
                     className="pp-prop-chip-band"
@@ -341,12 +368,10 @@ export function PlayerPanel({
                   />
                   <div className="pp-prop-chip-name">{getShortTileName(tile.name)}</div>
                   <div className="pp-prop-chip-meta">
-                    {ownership?.mortgaged ? (
-                      <span className="pp-tc-tag">TC</span>
-                    ) : isProperty ? (
-                      ownership.houses === 5 ? (
+                    {isProperty ? (
+                      ownership?.houses === 5 ? (
                         <HotelSvg size={13} />
-                      ) : ownership.houses > 0 ? (
+                      ) : (ownership?.houses ?? 0) > 0 ? (
                         Array.from({ length: ownership.houses }).map((_, idx) => (
                           <HouseSvg key={idx} size={11} />
                         ))
@@ -391,7 +416,7 @@ export function PlayerPanel({
             onClick={() => setShowPropertyManager(true)}
           >
             <BuildIcon size={15} />
-            Nhà / Thế chấp
+            Bán nhà / Đất
           </button>
           <button
             type="button"

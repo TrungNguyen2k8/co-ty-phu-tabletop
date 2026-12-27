@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { getTileById } from '../../data/boardData';
 import { canTradeTile, getOwnedTileIds } from '../../engine/selectors';
+import { useRotatedDragScroll } from '../../hooks/useRotatedDragScroll';
 import type { GameAction, GameState, TradeProposal } from '../../types/game';
 import { JailCardIcon, TradeIcon } from '../icons/GameIcons';
 import { formatCash, getShortTileName, getTileBandColor, sortOwnedTileIds } from './panelUtils';
@@ -21,6 +22,8 @@ export function TradeOverlay({ state, trade, onDispatch }: TradeOverlayProps) {
   const [requestTileIds, setRequestTileIds] = useState<number[]>(trade.requestTileIds);
   const [offerJailCards, setOfferJailCards] = useState(trade.offerJailCards);
   const [requestJailCards, setRequestJailCards] = useState(trade.requestJailCards);
+  const offerChipsRef = useRotatedDragScroll<HTMLDivElement>(trade.fromId);
+  const requestChipsRef = useRotatedDragScroll<HTMLDivElement>(trade.fromId);
 
   const offerableTiles = sortOwnedTileIds(
     getOwnedTileIds(state, trade.fromId).filter((id) => canTradeTile(state, trade.fromId, id).allowed),
@@ -85,7 +88,7 @@ export function TradeOverlay({ state, trade, onDispatch }: TradeOverlayProps) {
             <span style={{ color: '#646B65', fontSize: 9.5 }}>Có {formatCash(fromPlayer.cash)}</span>
           </div>
 
-          <div className="pp-trade-chips">
+          <div ref={offerChipsRef} className="pp-trade-chips">
             {offerableTiles.length === 0 ? (
               <span style={{ fontSize: 10, color: '#646B65', fontWeight: 600 }}>
                 Không có đất chưa xây
@@ -94,7 +97,6 @@ export function TradeOverlay({ state, trade, onDispatch }: TradeOverlayProps) {
               offerableTiles.map((tileId) => {
                 const tile = getTileById(tileId);
                 const selected = offerTileIds.includes(tileId);
-                const mortgaged = state.properties[tileId]?.mortgaged;
                 return (
                   <button
                     key={tileId}
@@ -103,10 +105,7 @@ export function TradeOverlay({ state, trade, onDispatch }: TradeOverlayProps) {
                     onClick={() => toggleOfferTile(tileId)}
                   >
                     <span className="pp-trade-chip-bar" style={{ background: getTileBandColor(tile) }} />
-                    <span>
-                      {getShortTileName(tile.name)}
-                      {mortgaged ? ' (TC)' : ''}
-                    </span>
+                    <span>{getShortTileName(tile.name)}</span>
                   </button>
                 );
               })
@@ -174,7 +173,7 @@ export function TradeOverlay({ state, trade, onDispatch }: TradeOverlayProps) {
             <span style={{ color: '#646B65', fontSize: 9.5 }}>Có {formatCash(toPlayer.cash)}</span>
           </div>
 
-          <div className="pp-trade-chips">
+          <div ref={requestChipsRef} className="pp-trade-chips">
             {requestableTiles.length === 0 ? (
               <span style={{ fontSize: 10, color: '#646B65', fontWeight: 600 }}>
                 Đối thủ không có đất chưa xây
@@ -183,7 +182,6 @@ export function TradeOverlay({ state, trade, onDispatch }: TradeOverlayProps) {
               requestableTiles.map((tileId) => {
                 const tile = getTileById(tileId);
                 const selected = requestTileIds.includes(tileId);
-                const mortgaged = state.properties[tileId]?.mortgaged;
                 return (
                   <button
                     key={tileId}
@@ -192,10 +190,7 @@ export function TradeOverlay({ state, trade, onDispatch }: TradeOverlayProps) {
                     onClick={() => toggleRequestTile(tileId)}
                   >
                     <span className="pp-trade-chip-bar" style={{ background: getTileBandColor(tile) }} />
-                    <span>
-                      {getShortTileName(tile.name)}
-                      {mortgaged ? ' (TC)' : ''}
-                    </span>
+                    <span>{getShortTileName(tile.name)}</span>
                   </button>
                 );
               })

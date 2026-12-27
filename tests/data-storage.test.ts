@@ -30,7 +30,7 @@ import type { GameState, PropertyOwnership } from '../src/types/game';
 function makeValidGameState(): GameState {
   const properties: Record<number, PropertyOwnership> = {};
   for (const id of PURCHASABLE_TILE_IDS) {
-    properties[id] = { owner: null, houses: 0, mortgaged: false };
+    properties[id] = { owner: null, houses: 0 };
   }
   return {
     version: 1,
@@ -64,8 +64,6 @@ function makeValidGameState(): GameState {
       },
     },
     properties,
-    bankHouses: 32,
-    bankHotels: 12,
     chanceDeck: Array.from({ length: 16 }, (_, i) => i + 1),
     communityDeck: Array.from({ length: 16 }, (_, i) => i + 1),
     dice: [1, 1],
@@ -178,23 +176,19 @@ describe('boardData', () => {
       expect(tile.price).toBe(expected.price);
       expect(tile.rents).toEqual(expected.rents);
       expect(tile.houseCost).toBe(expected.houseCost);
-      expect(tile.mortgageValue).toBe(expected.price / 2);
-      expect(tile.unmortgageCost).toBe(Math.ceil(((expected.price / 2) * 11) / 10));
+      expect(tile.sellValue).toBe(Math.floor(expected.price / 2));
+      expect('mortgageValue' in tile).toBe(false);
+      expect('unmortgageCost' in tile).toBe(false);
     }
   });
 
-  it('computes exact mortgage/unmortgage values including Utility 75->83, Le Loi 175->193, and clean 10% rounds', () => {
-    expect(getTileById(12).mortgageValue).toBe(75);
-    expect(getTileById(12).unmortgageCost).toBe(83);
-    expect(getTileById(28).mortgageValue).toBe(75);
-    expect(getTileById(28).unmortgageCost).toBe(83);
-    expect(getTileById(37).mortgageValue).toBe(175);
-    expect(getTileById(37).unmortgageCost).toBe(193);
-    expect(getTileById(6).unmortgageCost).toBe(55);
-    expect(getTileById(16).unmortgageCost).toBe(99);
-    expect(getTileById(5).unmortgageCost).toBe(110);
-    expect(getTileById(21).unmortgageCost).toBe(121);
-    expect(getTileById(39).unmortgageCost).toBe(220);
+  it('computes exact sellValue (floor(price / 2)) across properties, stations, and utilities', () => {
+    expect(getTileById(1).sellValue).toBe(30);
+    expect(getTileById(5).sellValue).toBe(100);
+    expect(getTileById(12).sellValue).toBe(75);
+    expect(getTileById(28).sellValue).toBe(75);
+    expect(getTileById(37).sellValue).toBe(175);
+    expect(getTileById(39).sellValue).toBe(200);
   });
 
   it('exposes exact stations, utilities, purchasables, tax types, and color group mappings', () => {
@@ -312,10 +306,15 @@ describe('gameStorage', () => {
   });
 
   it('saves, loads, and clears a valid GameState', () => {
+    expect(STORAGE_KEY).toBe('co-ty-phu-tabletop:v3');
     const state = makeValidGameState();
     expect(saveGameState(state)).toBe(true);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeTruthy();
     expect(loadGameState()).toEqual(state);
+
+    const buildState: GameState = { ...state, phase: 'AWAIT_BUILD_DECISION', activeTileId: 1 };
+    expect(saveGameState(buildState)).toBe(true);
+    expect(loadGameState()).toEqual(buildState);
 
     clearGameState();
     expect(loadGameState()).toBeNull();
@@ -354,9 +353,11 @@ describe('gameStorage', () => {
     expect(loadSoundPref()).toBe(true);
   });
 
-  it('automatically removes legacy v1 save key on load and returns null', () => {
+  it('automatically removes legacy v1 and v2 save keys on load and returns null', () => {
     window.localStorage.setItem('co-ty-phu-tabletop:v1', JSON.stringify(makeValidGameState()));
+    window.localStorage.setItem('co-ty-phu-tabletop:v2', JSON.stringify(makeValidGameState()));
     expect(loadGameState()).toBeNull();
     expect(window.localStorage.getItem('co-ty-phu-tabletop:v1')).toBeNull();
+    expect(window.localStorage.getItem('co-ty-phu-tabletop:v2')).toBeNull();
   });
 });

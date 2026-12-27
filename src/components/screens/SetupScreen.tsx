@@ -317,16 +317,13 @@ export function SetupScreen({
         >
           {/* Classic Monopoly-style Title Banner */}
           <div className="flex w-full flex-col items-center">
-            <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-[#1C1F1D]/25 bg-[#D7EAD8] px-3 py-1 text-[10px] font-extrabold tracking-widest text-[#15803D] uppercase">
-              <span>Tabletop • 2 Người</span>
-            </div>
             <div className="w-full rounded-xl border-2 border-[#1C1F1D] bg-[#D32F2F] px-3 py-3 shadow-[0_3px_0_rgba(28,31,29,0.28)]">
               <h1 className="text-[28px] font-black leading-none tracking-tight text-white drop-shadow-[0_2px_0_rgba(0,0,0,0.25)] lg:text-[32px]">
                 CỜ TỶ PHÚ
               </h1>
             </div>
             <p className="mt-2 text-xs font-bold tracking-wide text-[#1C1F1D]/75">
-              Phiên bản Việt Nam • Tabletop 2 Người
+              2 Người Chơi
             </p>
           </div>
 
@@ -420,7 +417,7 @@ export function SetupScreen({
             )}
 
             <p className="pt-0.5 text-[10px] font-semibold leading-snug text-[#1C1F1D]/55">
-              Đặt tablet nằm ngang giữa hai người chơi để trải nghiệm đối diện.
+              Đặt máy nằm ngang giữa 2 người để chơi đối diện.
             </p>
           </div>
         </section>

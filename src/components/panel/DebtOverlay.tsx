@@ -67,7 +67,7 @@ export function DebtOverlay({
             onClick={onOpenPropertyManager}
           >
             <BuildIcon size={15} />
-            Bán nhà / Thế chấp
+            Bán nhà / Đất
           </button>
           <button
             type="button"

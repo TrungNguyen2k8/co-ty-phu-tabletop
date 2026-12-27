@@ -2,8 +2,6 @@ import {
   ChanceSvg,
   CommunitySvg,
   FullscreenIcon,
-  HotelSvg,
-  HouseSvg,
   NewGameIcon,
   SoundIcon,
 } from '../icons/GameIcons';
@@ -15,10 +13,6 @@ export interface CenterBoardProps {
   canRoll: boolean;
   dicePrompt?: string;
   onRoll: () => void;
-  bankHouses: number;
-  bankHotels: number;
-  chanceCount: number;
-  communityCount: number;
   soundEnabled: boolean;
   isFullscreen: boolean;
   onToggleSound: () => void;
@@ -32,10 +26,6 @@ export function CenterBoard({
   canRoll,
   dicePrompt,
   onRoll,
-  bankHouses,
-  bankHotels,
-  chanceCount,
-  communityCount,
   soundEnabled,
   isFullscreen,
   onToggleSound,
@@ -82,7 +72,6 @@ export function CenterBoard({
             <CommunitySvg size={18} />
           </span>
           <span className="board-deck-title">KHÍ VẬN</span>
-          <span className="board-deck-count">{communityCount} lá</span>
         </div>
       </div>
 
@@ -93,14 +82,12 @@ export function CenterBoard({
             <ChanceSvg size={18} />
           </span>
           <span className="board-deck-title">CƠ HỘI</span>
-          <span className="board-deck-count">{chanceCount} lá</span>
         </div>
       </div>
 
       {/* Center brand mark */}
       <div className="board-brand" aria-hidden="true">
         <div className="board-brand-banner">CỜ TỶ PHÚ</div>
-        <div className="board-brand-sub">Tabletop • Việt Nam</div>
       </div>
 
       {/* Interactive center dice */}
@@ -111,22 +98,6 @@ export function CenterBoard({
         prompt={dicePrompt}
         onRoll={onRoll}
       />
-
-      {/* Bottom-left bank inventory pill */}
-      <div
-        className="center-bank-pill"
-        aria-label={`Kho ngân hàng: ${bankHouses} nhà trên 32, ${bankHotels} khách sạn trên 12`}
-      >
-        <span className="center-bank-dot">
-          <HouseSvg size={12} />
-          <span>Nhà: {bankHouses}/32</span>
-        </span>
-        <span aria-hidden="true">•</span>
-        <span className="center-bank-dot">
-          <HotelSvg size={13} />
-          <span>KS: {bankHotels}/12</span>
-        </span>
-      </div>
     </div>
   );
 }

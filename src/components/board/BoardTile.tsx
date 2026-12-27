@@ -121,7 +121,6 @@ export function BoardTile({
 
   const isProperty = tile.type === 'property';
   const houses = ownership?.houses ?? 0;
-  const isMortgaged = ownership?.mortgaged ?? false;
   const showPrice = typeof tile.price === 'number' && tile.price > 0;
   const tightName = tile.name.length > 13;
 
@@ -131,7 +130,7 @@ export function BoardTile({
       style={gridStyle}
       className={`board-tile board-tile--${pos.side} ${edgeClasses}`}
       onClick={() => onSelectTile(tile.id)}
-      aria-label={`${tile.name}${showPrice ? `, giá $${tile.price}` : ''}${isMortgaged ? ', đã thế chấp' : ''}`}
+      aria-label={`${tile.name}${showPrice ? `, giá $${tile.price}` : ''}`}
     >
       <div className="tile-inner">
         {isProperty && (
@@ -178,12 +177,6 @@ export function BoardTile({
             style={{ backgroundColor: ownerColor }}
             aria-hidden="true"
           />
-        )}
-
-        {isMortgaged && (
-          <div className="tile-mortgage-stamp" aria-hidden="true">
-            <span>THẾ CHẤP</span>
-          </div>
         )}
       </div>
     </button>

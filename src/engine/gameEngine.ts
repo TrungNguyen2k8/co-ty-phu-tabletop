@@ -24,21 +24,19 @@ import {
 } from './rules';
 import {
   MANAGEMENT_PHASES,
-  canBuildOnTile,
-  canMortgageTile,
-  canSellOnTile,
+  canBuildOnCurrentTile,
+  canSellHouseOnTile,
+  canSellProperty,
   canTradeTile,
-  canUnmortgageTile,
   computeIncomeTax10Percent,
   computeRent,
   getOpponentId,
-  getSellHotelTargetLevel,
 } from './selectors';
 
 function createInitialProperties(): Record<number, PropertyOwnership> {
   const properties: Record<number, PropertyOwnership> = {};
   for (const id of PURCHASABLE_TILE_IDS) {
-    properties[id] = { owner: null, houses: 0, mortgaged: false };
+    properties[id] = { owner: null, houses: 0 };
   }
   return properties;
 }
@@ -76,8 +74,6 @@ export function createInitialSetupState(): GameState {
       },
     },
     properties: createInitialProperties(),
-    bankHouses: 32,
-    bankHotels: 12,
     chanceDeck: [],
     communityDeck: [],
     dice: [1, 1],
@@ -131,8 +127,6 @@ export function createNewGameState(config: SetupConfig, rng: () => number = Math
       },
     },
     properties: createInitialProperties(),
-    bankHouses: 32,
-    bankHotels: 12,
     chanceDeck: createShuffledDeck(rng),
     communityDeck: createShuffledDeck(rng),
     dice: [1, 1],
@@ -240,7 +234,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       next = addLog(next, `${player.name} đổ được ${dice[0]} + ${dice[1]} = ${total}${isDouble ? ' (Đôi!)' : ''}.`);
 
       if (isDouble && state.consecutiveDoubles >= 2) {
-        return sendToJail(next, playerId, 'Đổ xúc xắc đôi 3 lần liên tiếp — vào Tù ngay!');
+        return sendToJail(next, playerId, 'Nổ đôi 3 lần liên tiếp — vào Tù ngay!');
       }
 
       next = {
@@ -419,35 +413,43 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       );
     }
 
-    case 'BUILD_HOUSE': {
-      const check = canBuildOnTile(state, action.playerId, action.tileId);
-      if (!check.allowed) return state;
+    case 'BUILD_CURRENT_TILE': {
+      if (state.phase !== 'AWAIT_BUILD_DECISION' || state.activeTileId === null) return state;
+      const playerId = state.currentPlayerId;
+      const tileId = state.activeTileId;
+      const check = canBuildOnCurrentTile(state, playerId, tileId);
+      if (!check.allowed || check.cost === undefined || check.nextHouses === undefined) {
+        return state;
+      }
 
-      const tile = getTileById(action.tileId);
-      const prop = state.properties[action.tileId];
-      const cost = tile.houseCost!;
-      const upgradingToHotel = prop.houses === 4;
+      const tile = getTileById(tileId);
+      const upgradingToHotel = check.nextHouses === 5;
 
-      let next = adjustPlayerCash(state, action.playerId, -cost, `Xây nhà tại ${tile.name}`);
-      next = updateProperty(next, action.tileId, {
-        houses: (prop.houses + 1) as 1 | 2 | 3 | 4 | 5,
-      });
-      next = {
-        ...next,
-        bankHouses: upgradingToHotel ? next.bankHouses + 4 : next.bankHouses - 1,
-        bankHotels: upgradingToHotel ? next.bankHotels - 1 : next.bankHotels,
-      };
+      let next = adjustPlayerCash(state, playerId, -check.cost, `Xây nhà tại ${tile.name}`);
+      next = updateProperty(next, tileId, { houses: check.nextHouses });
+      next = { ...next, activeTileId: null };
+      next = { ...next, phase: getPostResolutionPhase(next) };
       next = addLog(
         next,
         upgradingToHotel
-          ? `${next.players[action.playerId].name} nâng cấp Khách sạn tại ${tile.name}.`
-          : `${next.players[action.playerId].name} xây nhà cấp ${prop.houses + 1} tại ${tile.name}.`,
+          ? `${next.players[playerId].name} nâng cấp Khách sạn tại ${tile.name}.`
+          : `${next.players[playerId].name} xây nhà cấp ${check.nextHouses} tại ${tile.name}.`,
       );
       return next;
     }
 
+    case 'SKIP_BUILD': {
+      if (state.phase !== 'AWAIT_BUILD_DECISION' || state.activeTileId === null) return state;
+      const tile = getTileById(state.activeTileId);
+      const player = state.players[state.currentPlayerId];
+      let next: GameState = { ...state, activeTileId: null };
+      next = { ...next, phase: getPostResolutionPhase(next) };
+      next = addLog(next, `${player.name} bỏ qua xây nhà tại ${tile.name}.`);
+      return next;
+    }
+
     case 'SELL_HOUSE': {
-      const check = canSellOnTile(state, action.playerId, action.tileId);
+      const check = canSellHouseOnTile(state, action.playerId, action.tileId);
       if (!check.allowed || check.refund === undefined || check.targetHouses === undefined) {
         return state;
       }
@@ -455,53 +457,36 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const tile = getTileById(action.tileId);
       const prop = state.properties[action.tileId];
       const sellingHotel = prop.houses === 5;
-      const targetHouses = sellingHotel ? getSellHotelTargetLevel(state) : check.targetHouses;
 
       let next = adjustPlayerCash(state, action.playerId, check.refund, `Bán nhà tại ${tile.name}`);
-      next = updateProperty(next, action.tileId, { houses: targetHouses });
-      next = {
-        ...next,
-        bankHouses: sellingHotel ? next.bankHouses - targetHouses : next.bankHouses + 1,
-        bankHotels: sellingHotel ? next.bankHotels + 1 : next.bankHotels,
-      };
+      next = updateProperty(next, action.tileId, { houses: check.targetHouses });
       next = addLog(
         next,
         sellingHotel
-          ? `${next.players[action.playerId].name} bán Khách sạn tại ${tile.name} (về ${targetHouses} nhà, thu $${check.refund}).`
+          ? `${next.players[action.playerId].name} bán Khách sạn tại ${tile.name} (về 4 nhà, thu $${check.refund}).`
           : `${next.players[action.playerId].name} bán 1 nhà tại ${tile.name} (thu $${check.refund}).`,
       );
       return next;
     }
 
-    case 'MORTGAGE_PROPERTY': {
-      const check = canMortgageTile(state, action.playerId, action.tileId);
-      if (!check.allowed || check.value === undefined) return state;
+    case 'SELL_PROPERTY': {
+      const check = canSellProperty(state, action.playerId, action.tileId);
+      if (!check.allowed || check.totalValue === undefined) return state;
 
       const tile = getTileById(action.tileId);
+      const hadHouses = (state.properties[action.tileId]?.houses ?? 0) > 0;
       let next = adjustPlayerCash(
         state,
         action.playerId,
-        check.value,
-        `Thế chấp ${tile.name}`,
+        check.totalValue,
+        `Bán ${tile.name}`,
       );
-      next = updateProperty(next, action.tileId, { mortgaged: true });
+      next = updateProperty(next, action.tileId, { owner: null, houses: 0 });
       next = addLog(
         next,
-        `${next.players[action.playerId].name} thế chấp ${tile.name} (nhận $${check.value}).`,
-      );
-      return next;
-    }
-
-    case 'UNMORTGAGE_PROPERTY': {
-      const check = canUnmortgageTile(state, action.playerId, action.tileId);
-      if (!check.allowed || check.cost === undefined) return state;
-
-      const tile = getTileById(action.tileId);
-      let next = adjustPlayerCash(state, action.playerId, -check.cost, `Chuộc ${tile.name}`);
-      next = updateProperty(next, action.tileId, { mortgaged: false });
-      next = addLog(
-        next,
-        `${next.players[action.playerId].name} chuộc ${tile.name} (trả $${check.cost}).`,
+        hadHouses
+          ? `${next.players[action.playerId].name} bán ${tile.name} kèm nhà (thu $${check.totalValue}).`
+          : `${next.players[action.playerId].name} bán ${tile.name} (thu $${check.totalValue}).`,
       );
       return next;
     }

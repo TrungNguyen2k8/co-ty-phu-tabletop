@@ -49,7 +49,6 @@ export function TradeReviewOverlay({ state, trade, onDispatch }: TradeReviewOver
               )}
               {trade.offerTileIds.map((tileId) => {
                 const tile = getTileById(tileId);
-                const mortgaged = state.properties[tileId]?.mortgaged;
                 return (
                   <span key={tileId} className="pp-review-tag">
                     <span
@@ -62,7 +61,6 @@ export function TradeReviewOverlay({ state, trade, onDispatch }: TradeReviewOver
                       }}
                     />
                     {getShortTileName(tile.name)}
-                    {mortgaged ? ' (TC)' : ''}
                   </span>
                 );
               })}
@@ -88,7 +86,6 @@ export function TradeReviewOverlay({ state, trade, onDispatch }: TradeReviewOver
               )}
               {trade.requestTileIds.map((tileId) => {
                 const tile = getTileById(tileId);
-                const mortgaged = state.properties[tileId]?.mortgaged;
                 return (
                   <span key={tileId} className="pp-review-tag">
                     <span
@@ -101,7 +98,6 @@ export function TradeReviewOverlay({ state, trade, onDispatch }: TradeReviewOver
                       }}
                     />
                     {getShortTileName(tile.name)}
-                    {mortgaged ? ' (TC)' : ''}
                   </span>
                 );
               })}

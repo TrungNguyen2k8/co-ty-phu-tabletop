@@ -26,8 +26,7 @@ export interface BoardTile {
   price?: number;
   rents?: readonly [number, number, number, number, number, number]; // [empty, 1H, 2H, 3H, 4H, Hotel]
   houseCost?: number;
-  mortgageValue?: number;   // price / 2
-  unmortgageCost?: number;  // Math.ceil(mortgageValue * 1.1)
+  sellValue?: number; // Math.floor(price / 2)
   taxType?: 'income' | 'luxury';
 }
 
@@ -59,6 +58,7 @@ export type GamePhase =
   | 'JAIL_DECISION'
   | 'AWAIT_ROLL'
   | 'AWAIT_BUY_DECISION'
+  | 'AWAIT_BUILD_DECISION'
   | 'CARD_DISPLAY'
   | 'AWAIT_UTILITY_CARD_ROLL'
   | 'TAX_CHOICE'
@@ -96,7 +96,6 @@ export interface PlayerState {
 export interface PropertyOwnership {
   owner: PlayerId | null;
   houses: 0 | 1 | 2 | 3 | 4 | 5; // 5 = Hotel
-  mortgaged: boolean;
 }
 
 export interface TradeProposal {
@@ -147,8 +146,6 @@ export interface GameState {
   currentPlayerId: PlayerId;
   players: Record<PlayerId, PlayerState>;
   properties: Record<number, PropertyOwnership>;
-  bankHouses: number;
-  bankHotels: number;
   chanceDeck: number[];
   communityDeck: number[];
   dice: [number, number];
@@ -178,10 +175,10 @@ export type GameAction =
   | { type: 'APPLY_ACTIVE_CARD' }
   | { type: 'ROLL_UTILITY_CARD_DICE'; dice?: [number, number] }
   | { type: 'CHOOSE_INCOME_TAX'; mode: 'percent10' | 'flat200' }
-  | { type: 'BUILD_HOUSE'; playerId: PlayerId; tileId: number }
+  | { type: 'BUILD_CURRENT_TILE' }
+  | { type: 'SKIP_BUILD' }
   | { type: 'SELL_HOUSE'; playerId: PlayerId; tileId: number }
-  | { type: 'MORTGAGE_PROPERTY'; playerId: PlayerId; tileId: number }
-  | { type: 'UNMORTGAGE_PROPERTY'; playerId: PlayerId; tileId: number }
+  | { type: 'SELL_PROPERTY'; playerId: PlayerId; tileId: number }
   | { type: 'OPEN_TRADE'; fromId: PlayerId }
   | { type: 'CANCEL_TRADE' }
   | { type: 'SUBMIT_TRADE'; proposal: Omit<TradeProposal, 'returnPhase'> }

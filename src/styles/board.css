@@ -155,19 +155,21 @@
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 5% 4% 8%;
+  padding: 8% 3.5% 14%;
   min-height: 0;
   gap: 2%;
 }
 
 .tile-body--no-bar {
-  padding-top: 9%;
+  padding-top: 11%;
+  padding-bottom: 14%;
 }
 
 .tile-name {
-  font-size: clamp(5.8px, 1.05cqw, 9.5px);
+  font-size: clamp(5.4px, 0.98cqw, 9px);
   font-weight: 800;
-  line-height: 1.08;
+  line-height: 1.24;
+  padding-top: 2px;
   letter-spacing: -0.015em;
   text-transform: uppercase;
   color: var(--ink);
@@ -181,7 +183,7 @@
 }
 
 .tile-name--tight {
-  font-size: clamp(5.4px, 0.96cqw, 8.7px);
+  font-size: clamp(5.0px, 0.9cqw, 8.2px);
   -webkit-line-clamp: 3;
 }
 
@@ -203,7 +205,8 @@
 .tile-price {
   font-size: clamp(6px, 1.05cqw, 9.5px);
   font-weight: 800;
-  line-height: 1;
+  line-height: 1.15;
+  margin-bottom: 1px;
   color: var(--ink-soft);
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -215,37 +218,11 @@
   bottom: 0;
   left: 0;
   right: 0;
-  height: 7%;
+  height: 6%;
   min-height: 3px;
+  max-height: 5px;
   border-top: 1px solid rgba(28, 31, 29, 0.45);
   z-index: 2;
-}
-
-/* Translucent diagonal mortgaged stamp */
-.tile-mortgage-stamp {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(250, 247, 240, 0.56);
-  pointer-events: none;
-  z-index: 3;
-}
-
-.tile-mortgage-stamp span {
-  display: inline-block;
-  transform: rotate(-28deg);
-  padding: 1px 3px;
-  border: 1.5px solid var(--danger);
-  border-radius: 2px;
-  background: rgba(255, 250, 245, 0.92);
-  color: var(--danger);
-  font-size: clamp(5.2px, 0.88cqw, 8px);
-  font-weight: 900;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-  text-transform: uppercase;
 }
 
 /* Corner tiles */
@@ -277,7 +254,8 @@
 .corner-label {
   font-size: clamp(6.8px, 1.3cqw, 11.5px);
   font-weight: 900;
-  line-height: 1.05;
+  line-height: 1.22;
+  padding-top: 1px;
   text-transform: uppercase;
   letter-spacing: 0.01em;
   color: var(--ink);
@@ -421,15 +399,6 @@
   text-transform: uppercase;
 }
 
-.board-brand-sub {
-  margin-top: 0.6cqw;
-  font-size: clamp(7px, 1.15cqw, 10px);
-  font-weight: 800;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: rgba(28, 31, 29, 0.56);
-}
-
 /* Card deck stacks */
 .board-deck {
   position: absolute;
@@ -511,12 +480,6 @@
   text-align: center;
 }
 
-.board-deck-count {
-  font-size: clamp(6px, 0.95cqw, 9px);
-  font-weight: 700;
-  opacity: 0.9;
-}
-
 /* Discreet top-right utility toolbar inside center felt */
 .center-utils {
   position: absolute;
@@ -549,31 +512,6 @@
 .center-util-btn:active {
   transform: translateY(1px);
   box-shadow: 0 1px 0 rgba(28, 31, 29, 0.2);
-}
-
-/* Bottom-left bank stock pill */
-.center-bank-pill {
-  position: absolute;
-  bottom: 4.5%;
-  left: 4.5%;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  background: rgba(253, 251, 245, 0.88);
-  border: 1.5px solid rgba(28, 31, 29, 0.45);
-  font-size: clamp(8.5px, 1.35cqw, 11.5px);
-  font-weight: 800;
-  color: var(--ink);
-  box-shadow: 0 1px 4px rgba(28, 31, 29, 0.12);
-  pointer-events: none;
-}
-
-.center-bank-dot {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
 }
 
 /* Interactive dice area */
@@ -753,7 +691,8 @@
   font-size: 16px;
   font-weight: 900;
   text-transform: uppercase;
-  line-height: 1.15;
+  line-height: 1.26;
+  padding-top: 2px;
 }
 
 .title-deed-status-row {
@@ -776,12 +715,6 @@
   background: #f5efe2;
   font-size: 10.5px;
   font-weight: 800;
-}
-
-.title-deed-badge--mortgaged {
-  background: #fee2e2;
-  border-color: var(--danger);
-  color: var(--danger);
 }
 
 .title-deed-badge--monopoly {

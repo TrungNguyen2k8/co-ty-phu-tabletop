@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { PURCHASABLE_TILE_IDS, getTileById } from '../src/data/boardData';
 import { createInitialSetupState, createNewGameState, gameReducer } from '../src/engine/gameEngine';
 import {
-  canBuildOnTile,
-  canMortgageTile,
-  canSellOnTile,
+  canBuildOnCurrentTile,
+  canSellHouseOnTile,
+  canSellProperty,
   canTradeTile,
-  canUnmortgageTile,
   computeIncomeTax10Percent,
   computeMaxLiquidatableCash,
   computeNetWorth,
   computeRent,
-  getSellHotelTargetLevel,
 } from '../src/engine/selectors';
 import type { GameState, SetupConfig } from '../src/types/game';
 
@@ -57,11 +56,11 @@ function setProp(
 }
 
 describe('setup and turn progression', () => {
-  it('initializes setup state and starts a new game with 32 houses, 12 hotels, 16-card decks', () => {
+  it('initializes setup state and starts a new game with 16-card decks and no bank house/hotel caps', () => {
     const setup = createInitialSetupState();
     expect(setup.phase).toBe('SETUP');
-    expect(setup.bankHouses).toBe(32);
-    expect(setup.bankHotels).toBe(12);
+    expect('bankHouses' in setup).toBe(false);
+    expect('bankHotels' in setup).toBe(false);
 
     const started = gameReducer(setup, {
       type: 'START_GAME',
@@ -74,6 +73,7 @@ describe('setup and turn progression', () => {
     expect(started.chanceDeck).toHaveLength(16);
     expect(started.communityDeck).toHaveLength(16);
     expect(started.logs).toHaveLength(1);
+    expect(started.properties[1]).toEqual({ owner: null, houses: 0 });
   });
 
   it('supports RESET_TO_SETUP and HYDRATE_STATE', () => {
@@ -99,13 +99,14 @@ describe('setup and turn progression', () => {
     expect(s2.phase).toBe('AWAIT_END_TURN');
   });
 
-  it('allows extra roll on doubles and sends player to Jail on 3rd consecutive double without +$200', () => {
+  it('allows extra roll on doubles and sends player to Jail on 3rd consecutive double without +$200 (even with buy/build/card in between)', () => {
+    // Scenario 1: buy on roll 1 & roll 2, 3rd double -> Jail
     let s = setPlayer(createTestState(), 'p1', { position: 0, cash: 1000 });
     s = gameReducer(s, { type: 'ROLL_DICE', dice: [3, 3] }); // lands on 6 (light_blue unowned)
     expect(s.consecutiveDoubles).toBe(1);
     expect(s.canRollAgain).toBe(true);
     s = gameReducer(s, { type: 'BUY_PROPERTY' });
-    expect(s.phase).toBe('AWAIT_ROLL'); // rolls again automatically!
+    expect(s.phase).toBe('AWAIT_ROLL');
 
     s = gameReducer(s, { type: 'ROLL_DICE', dice: [4, 4] }); // lands on 14 (teal unowned)
     expect(s.consecutiveDoubles).toBe(2);
@@ -122,6 +123,35 @@ describe('setup and turn progression', () => {
     expect(s.canRollAgain).toBe(false);
     expect(s.lastMovement?.instant).toBe(true);
     expect(s.phase).toBe('AWAIT_END_TURN');
+    expect(s.logs[s.logs.length - 1]?.text).toContain('Nổ đôi 3 lần liên tiếp');
+
+    // Scenario 2: build on roll 1, draw card on roll 2, 3rd double -> Jail
+    let s2 = setPlayer(createTestState(), 'p1', { position: 0, cash: 1000 });
+    s2 = setProp(s2, 6, { owner: 'p1', houses: 0 });
+    s2 = { ...s2, communityDeck: [2] }; // CC #2 gain $200
+    s2 = gameReducer(s2, { type: 'ROLL_DICE', dice: [3, 3] }); // lands on own tile 6 -> AWAIT_BUILD_DECISION
+    expect(s2.phase).toBe('AWAIT_BUILD_DECISION');
+    s2 = gameReducer(s2, { type: 'BUILD_CURRENT_TILE' });
+    expect(s2.properties[6].houses).toBe(1);
+    expect(s2.phase).toBe('AWAIT_ROLL');
+
+    s2 = gameReducer(s2, { type: 'ROLL_DICE', dice: [5, 5] }); // lands on 16
+    s2 = gameReducer(s2, { type: 'SKIP_BUY' });
+    // Put player on CC via position 13 -> roll 2+2=4 -> 17
+    s2 = setPlayer(s2, 'p1', { position: 13 });
+    s2 = { ...s2, consecutiveDoubles: 1 };
+    s2 = gameReducer(s2, { type: 'ROLL_DICE', dice: [2, 2] }); // lands on 17 (CC)
+    expect(s2.phase).toBe('CARD_DISPLAY');
+    s2 = gameReducer(s2, { type: 'APPLY_ACTIVE_CARD' });
+    expect(s2.phase).toBe('AWAIT_ROLL');
+    expect(s2.consecutiveDoubles).toBe(2);
+
+    const cashBeforeThird2 = s2.players.p1.cash;
+    s2 = gameReducer(s2, { type: 'ROLL_DICE', dice: [1, 1] }); // 3rd double -> Jail!
+    expect(s2.players.p1.position).toBe(10);
+    expect(s2.players.p1.inJail).toBe(true);
+    expect(s2.players.p1.cash).toBe(cashBeforeThird2);
+    expect(s2.phase).toBe('AWAIT_END_TURN');
   });
 
   it('switches turn on END_TURN and enters JAIL_DECISION if next player is in jail', () => {
@@ -169,7 +199,7 @@ describe('setup and turn progression', () => {
 });
 
 describe('rent calculations', () => {
-  it('computes base, monopoly ×2, houses 1..4, hotel, and mortgaged ($0) rents', () => {
+  it('computes base, monopoly ×2, houses 1..4, and hotel rents', () => {
     let s = setProp(createTestState(), 1, { owner: 'p1', houses: 0 });
     expect(computeRent(s, 1, 7)).toBe(2);
 
@@ -184,9 +214,6 @@ describe('rent calculations', () => {
     expect(computeRent(setProp(s, 1, { owner: 'p1', houses: 3 }), 1, 7)).toBe(90);
     expect(computeRent(setProp(s, 1, { owner: 'p1', houses: 4 }), 1, 7)).toBe(160);
     expect(computeRent(setProp(s, 1, { owner: 'p1', houses: 5 }), 1, 7)).toBe(250);
-
-    // Mortgaged -> $0
-    expect(computeRent(setProp(s, 1, { owner: 'p1', mortgaged: true }), 1, 7)).toBe(0);
   });
 
   it('computes stations 1..4 and doubleStation, plus utilities 4× / 10×', () => {
@@ -212,7 +239,6 @@ describe('rent calculations', () => {
 
 describe('buy or skip property flow', () => {
   it('enters AWAIT_BUY_DECISION on unowned tile and SKIP_BUY leaves property unowned', () => {
-    // Non-doubles roll: lands on tile 3 (price 60) -> AWAIT_END_TURN after skip
     let s = setPlayer(createTestState(), 'p1', { position: 0, cash: 500 });
     s = gameReducer(s, { type: 'ROLL_DICE', dice: [1, 2] });
     expect(s.phase).toBe('AWAIT_BUY_DECISION');
@@ -225,7 +251,6 @@ describe('buy or skip property flow', () => {
     expect(s.players.p1.cash).toBe(500);
     expect(s.logs[s.logs.length - 1]?.text).toContain('bỏ qua');
 
-    // Doubles roll: lands on tile 6 (price 100) -> AWAIT_ROLL after skip
     let sDouble = setPlayer(createTestState(), 'p1', { position: 0, cash: 500 });
     sDouble = gameReducer(sDouble, { type: 'ROLL_DICE', dice: [3, 3] });
     expect(sDouble.phase).toBe('AWAIT_BUY_DECISION');
@@ -233,7 +258,6 @@ describe('buy or skip property flow', () => {
     expect(sDouble.phase).toBe('AWAIT_ROLL');
     expect(sDouble.properties[6].owner).toBeNull();
 
-    // Works cleanly when player cannot afford the property
     let sBroke = setPlayer(createTestState(), 'p1', { position: 0, cash: 20 });
     sBroke = gameReducer(sBroke, { type: 'ROLL_DICE', dice: [1, 2] });
     expect(sBroke.phase).toBe('AWAIT_BUY_DECISION');
@@ -244,111 +268,196 @@ describe('buy or skip property flow', () => {
   });
 });
 
-describe('building, hotel shortage fallback, mortgage & unmortgage', () => {
-  it('enforces monopoly, mortgaged-group block, even build/sell, and bank 32-house / 12-hotel limits', () => {
+describe('build-on-landing, sell house, and sell property rules', () => {
+  it('opens AWAIT_BUILD_DECISION on own property without monopoly and upgrades 0->1->2->3->4->5 one level per visit', () => {
+    // Only owns tile 1 (not tile 3 — NO monopoly required!)
     let s = setProp(createTestState(), 1, { owner: 'p1', houses: 0 });
-    expect(canBuildOnTile(s, 'p1', 1).allowed).toBe(false); // incomplete group
+    s = setPlayer(s, 'p1', { position: 38, cash: 1000 });
 
-    s = setProp(s, 3, { owner: 'p1', houses: 0, mortgaged: true });
-    expect(canBuildOnTile(s, 'p1', 1).allowed).toBe(false); // mortgaged group
+    for (let level = 1; level <= 5; level += 1) {
+      s = setPlayer(s, 'p1', { position: 38, phase: undefined } as Partial<GameState['players']['p1']>);
+      s = { ...s, phase: 'AWAIT_ROLL', activeTileId: null, canRollAgain: false, consecutiveDoubles: 0 };
+      const cashBefore = s.players.p1.cash;
+      s = gameReducer(s, { type: 'ROLL_DICE', dice: [1, 2] }); // passes GO (+200), lands on 1
+      expect(s.phase).toBe('AWAIT_BUILD_DECISION');
+      expect(s.activeTileId).toBe(1);
 
-    s = setProp(s, 3, { owner: 'p1', houses: 0, mortgaged: false });
-    s = gameReducer(s, { type: 'BUILD_HOUSE', playerId: 'p1', tileId: 1 });
-    expect(s.properties[1].houses).toBe(1);
-    expect(s.bankHouses).toBe(31);
-    expect(s.players.p1.cash).toBe(1450);
+      const check = canBuildOnCurrentTile(s, 'p1', 1);
+      expect(check).toEqual({ allowed: true, cost: 50, nextHouses: level });
 
-    // Even build: cannot build 2nd house on tile 1 while tile 3 has 0
-    expect(canBuildOnTile(s, 'p1', 1).allowed).toBe(false);
-    // Even sell: cannot sell tile 3 (0 houses)
-    expect(canSellOnTile(s, 'p1', 3).allowed).toBe(false);
-
-    // Build tile 3 to 1, then both to 4, then upgrade tile 1 to hotel (returns 4 houses!)
-    s = gameReducer(s, { type: 'BUILD_HOUSE', playerId: 'p1', tileId: 3 });
-    for (let i = 0; i < 3; i += 1) {
-      s = gameReducer(s, { type: 'BUILD_HOUSE', playerId: 'p1', tileId: 1 });
-      s = gameReducer(s, { type: 'BUILD_HOUSE', playerId: 'p1', tileId: 3 });
+      s = gameReducer(s, { type: 'BUILD_CURRENT_TILE' });
+      expect(s.properties[1].houses).toBe(level);
+      expect(s.players.p1.cash).toBe(cashBefore + 200 - 50);
+      expect(s.activeTileId).toBeNull();
+      expect(s.phase).toBe('AWAIT_END_TURN');
     }
-    expect(s.properties[1].houses).toBe(4);
-    expect(s.properties[3].houses).toBe(4);
-    expect(s.bankHouses).toBe(24);
 
-    // Respect bankHotels === 0
-    expect(canBuildOnTile({ ...s, bankHotels: 0 }, 'p1', 1).allowed).toBe(false);
-
-    s = gameReducer(s, { type: 'BUILD_HOUSE', playerId: 'p1', tileId: 1 });
-    expect(s.properties[1].houses).toBe(5);
-    expect(s.bankHotels).toBe(11);
-    expect(s.bankHouses).toBe(28); // 4 houses returned!
-
-    // Even sell: cannot sell tile 3 (4 houses) while tile 1 has hotel (5)
-    expect(canSellOnTile(s, 'p1', 3).allowed).toBe(false);
-
-    // Normal hotel downgrade when bankHouses >= 4
-    expect(getSellHotelTargetLevel(s)).toBe(4);
-    const cashBeforeSell = s.players.p1.cash;
-    s = gameReducer(s, { type: 'SELL_HOUSE', playerId: 'p1', tileId: 1 });
-    expect(s.properties[1].houses).toBe(4);
-    expect(s.bankHotels).toBe(12);
-    expect(s.bankHouses).toBe(24);
-    expect(s.players.p1.cash).toBe(cashBeforeSell + 25);
-
-    // Hotel downgrade fallback during bank house shortage (bankHouses = 2 < 4)
-    let shortage = setProp(s, 1, { owner: 'p1', houses: 5 });
-    shortage = { ...shortage, bankHouses: 2, bankHotels: 11 };
-    expect(getSellHotelTargetLevel(shortage)).toBe(2);
-    const sellCheck = canSellOnTile(shortage, 'p1', 1);
-    expect(sellCheck.allowed).toBe(true);
-    expect(sellCheck.targetHouses).toBe(2);
-    expect(sellCheck.refund).toBe(Math.floor((3 * 50) / 2)); // 75
-
-    const afterShortageSell = gameReducer(shortage, { type: 'SELL_HOUSE', playerId: 'p1', tileId: 1 });
-    expect(afterShortageSell.properties[1].houses).toBe(2);
-    expect(afterShortageSell.bankHouses).toBe(0);
-    expect(afterShortageSell.bankHotels).toBe(12);
-    expect(afterShortageSell.players.p1.cash).toBe(shortage.players.p1.cash + 75);
+    // Landing on level 5 hotel skips build prompt
+    s = setPlayer({ ...s, phase: 'AWAIT_ROLL', activeTileId: null, canRollAgain: false }, 'p1', {
+      position: 38,
+    });
+    s = gameReducer(s, { type: 'ROLL_DICE', dice: [1, 2] }); // lands on 1 (hotel level 5)
+    expect(s.phase).toBe('AWAIT_END_TURN');
+    expect(s.activeTileId).toBeNull();
   });
 
-  it('mortgages at 50% (blocked if buildings exist) and unmortgages with exact Math.ceil(mv * 11 / 10)', () => {
-    let s = setProp(createTestState(), 12, { owner: 'p1' }); // Utility price 150 -> mv 75 -> unmortgage 83
-    s = setProp(s, 37, { owner: 'p1' }); // Le Loi price 350 -> mv 175 -> unmortgage 193
-    s = setProp(s, 1, { owner: 'p1', houses: 1 });
-    s = setProp(s, 3, { owner: 'p1', houses: 0 });
+  it('skips build prompt on own station or utility', () => {
+    let s = setProp(createTestState(), 5, { owner: 'p1' });
+    s = setPlayer(s, 'p1', { position: 2 });
+    s = gameReducer(s, { type: 'ROLL_DICE', dice: [1, 2] }); // lands on 5 (station)
+    expect(s.phase).toBe('AWAIT_END_TURN');
+    expect(s.activeTileId).toBeNull();
 
-    expect(canMortgageTile(s, 'p1', 3).allowed).toBe(false); // group has building on tile 1
+    let s2 = setProp(createTestState(), 12, { owner: 'p1' });
+    s2 = setPlayer(s2, 'p1', { position: 9 });
+    s2 = gameReducer(s2, { type: 'ROLL_DICE', dice: [1, 2] }); // lands on 12 (utility)
+    expect(s2.phase).toBe('AWAIT_END_TURN');
+    expect(s2.activeTileId).toBeNull();
+  });
 
-    const cash0 = s.players.p1.cash;
-    s = gameReducer(s, { type: 'MORTGAGE_PROPERTY', playerId: 'p1', tileId: 12 });
-    expect(s.properties[12].mortgaged).toBe(true);
-    expect(s.players.p1.cash).toBe(cash0 + 75);
-    expect(canUnmortgageTile(s, 'p1', 12).cost).toBe(83);
+  it('SKIP_BUILD advances to AWAIT_ROLL on doubles and AWAIT_END_TURN on normal roll', () => {
+    let sNormal = setProp(createTestState(), 3, { owner: 'p1', houses: 0 });
+    sNormal = setPlayer(sNormal, 'p1', { position: 0, cash: 10 }); // cannot afford house ($50)
+    sNormal = gameReducer(sNormal, { type: 'ROLL_DICE', dice: [1, 2] });
+    expect(sNormal.phase).toBe('AWAIT_BUILD_DECISION');
+    expect(canBuildOnCurrentTile(sNormal, 'p1', 3).allowed).toBe(false);
+    expect(gameReducer(sNormal, { type: 'BUILD_CURRENT_TILE' })).toBe(sNormal);
+    sNormal = gameReducer(sNormal, { type: 'SKIP_BUILD' });
+    expect(sNormal.phase).toBe('AWAIT_END_TURN');
+    expect(sNormal.activeTileId).toBeNull();
 
-    s = gameReducer(s, { type: 'UNMORTGAGE_PROPERTY', playerId: 'p1', tileId: 12 });
-    expect(s.properties[12].mortgaged).toBe(false);
-    expect(s.players.p1.cash).toBe(cash0 + 75 - 83);
+    let sDouble = setProp(createTestState(), 6, { owner: 'p1', houses: 1 });
+    sDouble = setPlayer(sDouble, 'p1', { position: 0, cash: 500 });
+    sDouble = gameReducer(sDouble, { type: 'ROLL_DICE', dice: [3, 3] }); // doubles -> 6
+    expect(sDouble.phase).toBe('AWAIT_BUILD_DECISION');
+    sDouble = gameReducer(sDouble, { type: 'SKIP_BUILD' });
+    expect(sDouble.phase).toBe('AWAIT_ROLL');
+    expect(sDouble.activeTileId).toBeNull();
+    expect(sDouble.properties[6].houses).toBe(1);
+  });
 
-    const cash1 = s.players.p1.cash;
-    s = gameReducer(s, { type: 'MORTGAGE_PROPERTY', playerId: 'p1', tileId: 37 });
-    expect(s.players.p1.cash).toBe(cash1 + 175);
-    expect(canUnmortgageTile(s, 'p1', 37).cost).toBe(193);
-    s = gameReducer(s, { type: 'UNMORTGAGE_PROPERTY', playerId: 'p1', tileId: 37 });
-    expect(s.players.p1.cash).toBe(cash1 + 175 - 193);
+  it('opens AWAIT_BUILD_DECISION when landing on own property via Chance #2 (Hậu Giang)', () => {
+    let s = setPlayer(createTestState(), 'p1', { position: 4, cash: 500 });
+    s = setProp(s, 24, { owner: 'p1', houses: 2 });
+    s = { ...s, chanceDeck: [2] }; // move_to 24
+
+    s = gameReducer(s, { type: 'ROLL_DICE', dice: [1, 2] }); // lands on 7 (Chance)
+    expect(s.phase).toBe('CARD_DISPLAY');
+    s = gameReducer(s, { type: 'APPLY_ACTIVE_CARD' });
+    expect(s.players.p1.position).toBe(24);
+    expect(s.phase).toBe('AWAIT_BUILD_DECISION');
+    expect(s.activeTileId).toBe(24);
+
+    s = gameReducer(s, { type: 'BUILD_CURRENT_TILE' });
+    expect(s.properties[24].houses).toBe(3);
+    expect(s.players.p1.cash).toBe(350); // houseCost 150
+    expect(s.phase).toBe('AWAIT_END_TURN');
+  });
+
+  it('allows unlimited houses and hotels across 15+ properties without any cap', () => {
+    const propertyIds = PURCHASABLE_TILE_IDS.filter((id) => getTileById(id).type === 'property');
+    expect(propertyIds.length).toBe(22);
+
+    let s = setPlayer(createTestState(), 'p1', { cash: 50000 });
+    for (const id of propertyIds) {
+      s = setProp(s, id, { owner: 'p1', houses: 4 });
+    }
+    // Upgrade 15 different properties to hotels (5) — would exceed old 12-hotel cap!
+    for (let i = 0; i < 15; i += 1) {
+      const tileId = propertyIds[i];
+      s = {
+        ...s,
+        phase: 'AWAIT_BUILD_DECISION',
+        currentPlayerId: 'p1',
+        activeTileId: tileId,
+      };
+      const check = canBuildOnCurrentTile(s, 'p1', tileId);
+      expect(check.allowed).toBe(true);
+      expect(check.nextHouses).toBe(5);
+      s = gameReducer(s, { type: 'BUILD_CURRENT_TILE' });
+      expect(s.properties[tileId].houses).toBe(5);
+    }
+    const hotelCount = propertyIds.filter((id) => s.properties[id].houses === 5).length;
+    expect(hotelCount).toBe(15);
+  });
+
+  it('SELL_HOUSE downgrades 1 level (including hotel 5->4) for 50% refund without even-sell check', () => {
+    let s = setProp(createTestState(), 1, { owner: 'p1', houses: 5 });
+    s = setProp(s, 3, { owner: 'p1', houses: 0 }); // uneven group is allowed!
+    s = setPlayer(s, 'p1', { cash: 500 });
+
+    const check5 = canSellHouseOnTile(s, 'p1', 1);
+    expect(check5).toEqual({ allowed: true, refund: 25, targetHouses: 4 });
+    expect(canSellHouseOnTile(s, 'p1', 3).allowed).toBe(false);
+
+    s = gameReducer(s, { type: 'SELL_HOUSE', playerId: 'p1', tileId: 1 });
+    expect(s.properties[1]).toEqual({ owner: 'p1', houses: 4 });
+    expect(s.players.p1.cash).toBe(525);
+
+    s = gameReducer(s, { type: 'SELL_HOUSE', playerId: 'p1', tileId: 1 });
+    expect(s.properties[1]).toEqual({ owner: 'p1', houses: 3 });
+    expect(s.players.p1.cash).toBe(550);
+  });
+
+  it('SELL_PROPERTY sells empty land (50%) or built land (50% land + 50% buildings), resets ownership, and works in DEBT_RESOLUTION', () => {
+    let s = setPlayer(createTestState(), 'p1', { cash: 100 });
+    s = setProp(s, 12, { owner: 'p1', houses: 0 }); // Utility price 150 -> landValue 75
+    s = setProp(s, 1, { owner: 'p1', houses: 3 }); // price 60 -> land 30, 3*50/2=75 -> total 105
+
+    const emptyCheck = canSellProperty(s, 'p1', 12);
+    expect(emptyCheck).toEqual({ allowed: true, landValue: 75, buildingsValue: 0, totalValue: 75 });
+    s = gameReducer(s, { type: 'SELL_PROPERTY', playerId: 'p1', tileId: 12 });
+    expect(s.properties[12]).toEqual({ owner: null, houses: 0 });
+    expect(s.players.p1.cash).toBe(175);
+
+    // Opponent can buy tile 12 again after it is sold
+    let oppTurn = setPlayer({ ...s, currentPlayerId: 'p2', phase: 'AWAIT_ROLL' }, 'p2', {
+      position: 9,
+      cash: 500,
+    });
+    oppTurn = gameReducer(oppTurn, { type: 'ROLL_DICE', dice: [1, 2] }); // lands on 12
+    expect(oppTurn.phase).toBe('AWAIT_BUY_DECISION');
+    oppTurn = gameReducer(oppTurn, { type: 'BUY_PROPERTY' });
+    expect(oppTurn.properties[12].owner).toBe('p2');
+
+    // Selling built land during DEBT_RESOLUTION pays off debt
+    let debtState: GameState = {
+      ...s,
+      phase: 'DEBT_RESOLUTION',
+      pendingDebt: {
+        debtorId: 'p1',
+        creditorId: 'bank',
+        amount: 250,
+        reason: 'Thuế',
+        returnPhase: 'AWAIT_END_TURN',
+      },
+    };
+    const builtCheck = canSellProperty(debtState, 'p1', 1);
+    expect(builtCheck).toEqual({ allowed: true, landValue: 30, buildingsValue: 75, totalValue: 105 });
+    debtState = gameReducer(debtState, { type: 'SELL_PROPERTY', playerId: 'p1', tileId: 1 });
+    expect(debtState.properties[1]).toEqual({ owner: null, houses: 0 });
+    expect(debtState.players.p1.cash).toBe(280);
+    debtState = gameReducer(debtState, { type: 'PAY_DEBT' });
+    expect(debtState.phase).toBe('AWAIT_END_TURN');
+    expect(debtState.pendingDebt).toBeNull();
+    expect(debtState.players.p1.cash).toBe(30);
   });
 
   it('computes net worth and max liquidatable cash accurately', () => {
     let s = setPlayer(createTestState(), 'p1', { cash: 100 });
-    s = setProp(s, 1, { owner: 'p1', houses: 2, mortgaged: false }); // price 60, houses 2*50=100, liq 50+30=80
-    s = setProp(s, 37, { owner: 'p1', houses: 0, mortgaged: true }); // mv 175, liq 0
-    expect(computeNetWorth(s, 'p1')).toBe(100 + 60 + 100 + 175);
-    expect(computeMaxLiquidatableCash(s, 'p1')).toBe(100 + 80);
+    s = setProp(s, 1, { owner: 'p1', houses: 2 }); // price 60, houses 2*50=100, liq 30+50=80
+    s = setProp(s, 37, { owner: 'p1', houses: 0 }); // price 350, liq 175
+    expect(computeNetWorth(s, 'p1')).toBe(100 + 60 + 100 + 350);
+    expect(computeMaxLiquidatableCash(s, 'p1')).toBe(100 + 80 + 175);
   });
 });
 
 describe('trading', () => {
-  it('blocks built color group trades, preserves mortgage status, transfers jail cards, and resolves from debt', () => {
+  it('allows trading unbuilt tile even when sibling in color group has houses, blocks tile with houses > 0, and resolves debt', () => {
     let s = setProp(createTestState(), 1, { owner: 'p1', houses: 1 });
     s = setProp(s, 3, { owner: 'p1', houses: 0 });
-    expect(canTradeTile(s, 'p1', 3).allowed).toBe(false);
+    expect(canTradeTile(s, 'p1', 1).allowed).toBe(false);
+    expect(canTradeTile(s, 'p1', 3).allowed).toBe(true);
 
     // Valid trade opened from DEBT_RESOLUTION
     let debtState = createTestState({
@@ -363,7 +472,7 @@ describe('trading', () => {
     });
     debtState = setPlayer(debtState, 'p1', { cash: 50, jailCards: ['chance'] });
     debtState = setPlayer(debtState, 'p2', { cash: 500, jailCards: [] });
-    debtState = setProp(debtState, 37, { owner: 'p1', mortgaged: true });
+    debtState = setProp(debtState, 37, { owner: 'p1', houses: 0 });
 
     let t = gameReducer(debtState, { type: 'OPEN_TRADE', fromId: 'p1' });
     expect(t.phase).toBe('TRADE_COMPOSE');
@@ -386,11 +495,9 @@ describe('trading', () => {
     expect(t.players.p1.cash).toBe(250);
     expect(t.players.p2.cash).toBe(300);
     expect(t.properties[37].owner).toBe('p2');
-    expect(t.properties[37].mortgaged).toBe(true);
     expect(t.players.p1.jailCards).toEqual([]);
     expect(t.players.p2.jailCards).toEqual(['chance']);
 
-    // Now P1 can pay debt!
     t = gameReducer(t, { type: 'PAY_DEBT' });
     expect(t.phase).toBe('AWAIT_END_TURN');
     expect(t.pendingDebt).toBeNull();
@@ -439,16 +546,19 @@ describe('jail rules', () => {
     expect(usedCard.phase).toBe('AWAIT_ROLL');
   });
 
-  it('frees player on doubles WITHOUT granting an extra turn', () => {
+  it('frees player on doubles WITHOUT granting an extra turn and still offers build on own tile', () => {
     let s = setPlayer(createTestState({ phase: 'JAIL_DECISION' }), 'p1', {
       position: 10,
       inJail: true,
     });
-    s = setProp(s, 16, { owner: 'p1' }); // land on own prop
+    s = setProp(s, 16, { owner: 'p1', houses: 0 });
     s = gameReducer(s, { type: 'JAIL_ROLL_DOUBLES', dice: [3, 3] });
     expect(s.players.p1.inJail).toBe(false);
     expect(s.players.p1.position).toBe(16);
     expect(s.canRollAgain).toBe(false);
+    expect(s.phase).toBe('AWAIT_BUILD_DECISION');
+
+    s = gameReducer(s, { type: 'SKIP_BUILD' });
     expect(s.phase).toBe('AWAIT_END_TURN');
   });
 
@@ -459,7 +569,7 @@ describe('jail rules', () => {
       jailTurns: 2,
       cash: 100,
     });
-    s = setProp(s, 13, { owner: 'p1' }); // own tile
+    s = setProp(s, 13, { owner: 'p1', houses: 5 }); // hotel -> skips build prompt
     const ok = gameReducer(s, { type: 'JAIL_ROLL_DOUBLES', dice: [1, 2] });
     expect(ok.players.p1.inJail).toBe(false);
     expect(ok.players.p1.cash).toBe(50);
@@ -467,12 +577,12 @@ describe('jail rules', () => {
     expect(ok.phase).toBe('AWAIT_END_TURN');
 
     let broke = setPlayer(s, 'p1', { cash: 20 });
-    broke = setProp(broke, 1, { owner: 'p1' }); // mortgage value 30
+    broke = setProp(broke, 1, { owner: 'p1', houses: 0 }); // sell value 30
     broke = gameReducer(broke, { type: 'JAIL_ROLL_DOUBLES', dice: [1, 2] });
     expect(broke.phase).toBe('DEBT_RESOLUTION');
     expect(broke.pendingDebt?.pendingMoveSteps).toBe(3);
 
-    broke = gameReducer(broke, { type: 'MORTGAGE_PROPERTY', playerId: 'p1', tileId: 1 });
+    broke = gameReducer(broke, { type: 'SELL_PROPERTY', playerId: 'p1', tileId: 1 });
     expect(broke.players.p1.cash).toBe(50);
     broke = gameReducer(broke, { type: 'PAY_DEBT' });
     expect(broke.pendingDebt).toBeNull();
@@ -494,7 +604,7 @@ describe('Chance & Community Chest cards', () => {
 
     s = gameReducer(s, { type: 'APPLY_ACTIVE_CARD' });
     expect(s.players.p1.position).toBe(12);
-    expect(s.players.p1.cash).toBe(700); // +$200 passing GO!
+    expect(s.players.p1.cash).toBe(700);
     expect(s.chanceDeck).toEqual([1, 2, 4]);
     expect(s.phase).toBe('AWAIT_UTILITY_CARD_ROLL');
 
@@ -580,7 +690,7 @@ describe('Chance & Community Chest cards', () => {
   it('CC #9 opens DEBT_RESOLUTION with debtorId === opponent when opponent lacks $10', () => {
     let s = setPlayer(createTestState(), 'p1', { position: 0, cash: 500 });
     s = setPlayer(s, 'p2', { cash: 5 });
-    s = setProp(s, 1, { owner: 'p2' }); // mv 30
+    s = setProp(s, 1, { owner: 'p2', houses: 0 }); // sell value 30
     s = { ...s, communityDeck: [9] };
 
     s = gameReducer(s, { type: 'ROLL_DICE', dice: [1, 1] }); // lands on 2 (CC), doubles!
@@ -590,8 +700,8 @@ describe('Chance & Community Chest cards', () => {
     expect(s.pendingDebt?.creditorId).toBe('p1');
     expect(s.pendingDebt?.amount).toBe(10);
 
-    // P2 mortgages tile 1 to pay $10, then P1 resumes AWAIT_ROLL (doubles)
-    s = gameReducer(s, { type: 'MORTGAGE_PROPERTY', playerId: 'p2', tileId: 1 });
+    // P2 sells tile 1 to pay $10, then P1 resumes AWAIT_ROLL (doubles)
+    s = gameReducer(s, { type: 'SELL_PROPERTY', playerId: 'p2', tileId: 1 });
     expect(s.players.p2.cash).toBe(35);
     s = gameReducer(s, { type: 'PAY_DEBT' });
     expect(s.players.p2.cash).toBe(25);
@@ -602,7 +712,7 @@ describe('Chance & Community Chest cards', () => {
 });
 
 describe('debt liquidation and bankruptcy', () => {
-  it('bankruptcy to opponent liquidates buildings at 50% and transfers cash, mortgaged props, and jail cards', () => {
+  it('bankruptcy to opponent liquidates buildings at 50% and transfers cash, properties, and jail cards', () => {
     let s = createTestState({
       phase: 'DEBT_RESOLUTION',
       pendingDebt: {
@@ -612,14 +722,12 @@ describe('debt liquidation and bankruptcy', () => {
         reason: 'Tiền thuê',
         returnPhase: 'AWAIT_END_TURN',
       },
-      bankHouses: 30,
-      bankHotels: 11,
     });
     s = setPlayer(s, 'p1', { cash: 100, jailCards: ['chance'] });
     s = setPlayer(s, 'p2', { cash: 500, jailCards: ['community'] });
-    s = setProp(s, 1, { owner: 'p1', houses: 2 }); // refund 50, +2 bankHouses
-    s = setProp(s, 3, { owner: 'p1', houses: 5 }); // refund 125, +1 bankHotels
-    s = setProp(s, 37, { owner: 'p1', mortgaged: true });
+    s = setProp(s, 1, { owner: 'p1', houses: 2 }); // refund 50
+    s = setProp(s, 3, { owner: 'p1', houses: 5 }); // refund 125
+    s = setProp(s, 37, { owner: 'p1', houses: 0 });
 
     s = gameReducer(s, { type: 'DECLARE_BANKRUPTCY', playerId: 'p1' });
     expect(s.phase).toBe('GAME_OVER');
@@ -629,11 +737,9 @@ describe('debt liquidation and bankruptcy', () => {
     expect(s.players.p1.jailCards).toEqual([]);
     expect(s.players.p2.cash).toBe(500 + 100 + 50 + 125);
     expect(s.players.p2.jailCards).toEqual(['community', 'chance']);
-    expect(s.properties[1]).toEqual({ owner: 'p2', houses: 0, mortgaged: false });
-    expect(s.properties[3]).toEqual({ owner: 'p2', houses: 0, mortgaged: false });
-    expect(s.properties[37]).toEqual({ owner: 'p2', houses: 0, mortgaged: true });
-    expect(s.bankHouses).toBe(32);
-    expect(s.bankHotels).toBe(12);
+    expect(s.properties[1]).toEqual({ owner: 'p2', houses: 0 });
+    expect(s.properties[3]).toEqual({ owner: 'p2', houses: 0 });
+    expect(s.properties[37]).toEqual({ owner: 'p2', houses: 0 });
   });
 
   it('bankruptcy to bank resets properties to unowned and returns jail cards to decks', () => {
@@ -646,23 +752,19 @@ describe('debt liquidation and bankruptcy', () => {
         reason: 'Thuế',
         returnPhase: 'AWAIT_END_TURN',
       },
-      bankHouses: 30,
-      bankHotels: 11,
       chanceDeck: [1, 2],
     });
     s = setPlayer(s, 'p1', { cash: 50, jailCards: ['chance'] });
     s = setProp(s, 1, { owner: 'p1', houses: 2 });
     s = setProp(s, 3, { owner: 'p1', houses: 5 });
-    s = setProp(s, 37, { owner: 'p1', mortgaged: true });
+    s = setProp(s, 37, { owner: 'p1', houses: 0 });
 
     s = gameReducer(s, { type: 'DECLARE_BANKRUPTCY', playerId: 'p1' });
     expect(s.phase).toBe('GAME_OVER');
     expect(s.winnerId).toBe('p2');
-    expect(s.properties[1]).toEqual({ owner: null, houses: 0, mortgaged: false });
-    expect(s.properties[3]).toEqual({ owner: null, houses: 0, mortgaged: false });
-    expect(s.properties[37]).toEqual({ owner: null, houses: 0, mortgaged: false });
+    expect(s.properties[1]).toEqual({ owner: null, houses: 0 });
+    expect(s.properties[3]).toEqual({ owner: null, houses: 0 });
+    expect(s.properties[37]).toEqual({ owner: null, houses: 0 });
     expect(s.chanceDeck).toEqual([1, 2, 8]);
-    expect(s.bankHouses).toBe(32);
-    expect(s.bankHotels).toBe(12);
   });
 });

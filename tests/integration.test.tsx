@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
 import '@testing-library/jest-dom/vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
-import { STORAGE_KEY, loadSoundPref } from '../src/storage/gameStorage';
+import { createNewGameState } from '../src/engine/gameEngine';
+import { STORAGE_KEY, loadSoundPref, saveGameState } from '../src/storage/gameStorage';
 import type { GameState } from '../src/types/game';
 
 function startStandardGame(p1Name = 'Minh', p2Name = 'Lan') {
@@ -169,5 +170,109 @@ describe('App integration', () => {
     expect(saved.properties[6].owner).toBeNull();
     expect(saved.players.p1.cash).toBe(1500);
     expect(saved.phase).toBe('AWAIT_ROLL'); // rolled doubles 3 + 3
+  });
+
+  it('opens BuildDecisionOverlay on own property and builds 1 house cleanly', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.4); // Die face = 3 -> total 6 (QUANG TRUNG, houseCost $50)
+
+    const initial = createNewGameState({
+      startingCash: 1500,
+      p1: { name: 'Minh', tokenId: 'car', color: '#E53935' },
+      p2: { name: 'Lan', tokenId: 'hat', color: '#1E88E5' },
+    });
+    const hydrated: GameState = {
+      ...initial,
+      players: {
+        ...initial.players,
+        p1: { ...initial.players.p1, position: 0, cash: 1500 },
+      },
+      properties: {
+        ...initial.properties,
+        6: { owner: 'p1', houses: 0 },
+      },
+    };
+    saveGameState(hydrated);
+
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Chạm để đổ xúc xắc/i }));
+    act(() => {
+      vi.advanceTimersByTime(520);
+    });
+    act(() => {
+      vi.advanceTimersByTime(140 * 8);
+    });
+
+    expect(screen.getByRole('region', { name: 'Xây nhà hoặc bỏ qua' })).toBeInTheDocument();
+    const buildBtn = screen.getByRole('button', { name: 'Xây 1 nhà ($50)' });
+    expect(buildBtn).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bỏ qua' })).toBeInTheDocument();
+
+    fireEvent.click(buildBtn);
+
+    expect(screen.queryByRole('region', { name: 'Xây nhà hoặc bỏ qua' })).not.toBeInTheDocument();
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) as string) as GameState;
+    expect(saved.players.p1.cash).toBe(1450);
+    expect(saved.properties[6].houses).toBe(1);
+    expect(saved.phase).toBe('AWAIT_ROLL'); // rolled doubles 3 + 3
+    expect(screen.getByText('Đổ lại (Đôi 1/3)!')).toBeInTheDocument();
+  });
+
+  it('opens "Bán nhà / Đất", sells property for 50% with 2-tap confirm, and has zero "Thế chấp" buttons', () => {
+    const initial = createNewGameState({
+      startingCash: 1500,
+      p1: { name: 'Minh', tokenId: 'car', color: '#E53935' },
+      p2: { name: 'Lan', tokenId: 'hat', color: '#1E88E5' },
+    });
+    const hydrated: GameState = {
+      ...initial,
+      players: {
+        ...initial.players,
+        p1: { ...initial.players.p1, cash: 1400 },
+      },
+      properties: {
+        ...initial.properties,
+        6: { owner: 'p1', houses: 0 }, // QUANG TRUNG, price $100 -> sellValue $50
+      },
+    };
+    saveGameState(hydrated);
+
+    render(<App />);
+
+    const p1Panel = screen.getByRole('region', { name: 'Bảng điều khiển người chơi 1' });
+    fireEvent.click(within(p1Panel).getByRole('button', { name: 'Bán nhà / Đất' }));
+    expect(screen.getByRole('region', { name: 'Bán nhà và đất' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Thế chấp/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Nhà: 32\/32/i)).not.toBeInTheDocument();
+
+    const sellBtn = screen.getByRole('button', { name: 'Bán đất (+$50)' });
+    fireEvent.click(sellBtn);
+
+    // First tap switches to confirmation state without selling yet
+    const confirmBtn = screen.getByRole('button', { name: 'Xác nhận?' });
+    expect(confirmBtn).toBeInTheDocument();
+    let saved = JSON.parse(localStorage.getItem(STORAGE_KEY) as string) as GameState;
+    expect(saved.properties[6].owner).toBe('p1');
+    expect(saved.players.p1.cash).toBe(1400);
+
+    // Second tap completes sale for 50% and resets ownership to bank
+    fireEvent.click(confirmBtn);
+    saved = JSON.parse(localStorage.getItem(STORAGE_KEY) as string) as GameState;
+    expect(saved.properties[6].owner).toBeNull();
+    expect(saved.properties[6].houses).toBe(0);
+    expect(saved.players.p1.cash).toBe(1450);
+  });
+
+  it('removes legacy copy ("Tabletop", "Việt Nam", "16 lá", "Nhà: 32/32") from center board', () => {
+    render(<App />);
+    startStandardGame('Minh', 'Lan');
+
+    const centerBoard = document.querySelector('.board-center');
+    expect(centerBoard).not.toBeNull();
+    const text = centerBoard?.textContent ?? '';
+    expect(text).not.toContain('Tabletop');
+    expect(text).not.toContain('Việt Nam');
+    expect(text).not.toContain('16 lá');
+    expect(text).not.toContain('Nhà: 32/32');
   });
 });

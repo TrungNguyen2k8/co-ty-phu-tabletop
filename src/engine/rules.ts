@@ -295,11 +295,14 @@ export function resolveLanding(
         return { ...next, phase: 'AWAIT_BUY_DECISION', activeTileId: tileId };
       }
       if (prop.owner === playerId) {
+        if (tile.type === 'property' && prop.houses < 5) {
+          const next = addLog(
+            state,
+            `${player.name} dừng tại đất của mình (${tile.name}) — có thể xây nhà.`,
+          );
+          return { ...next, phase: 'AWAIT_BUILD_DECISION', activeTileId: tileId };
+        }
         const next = addLog(state, `${player.name} dừng tại tài sản của mình (${tile.name}).`);
-        return { ...next, phase: postPhase, activeTileId: null };
-      }
-      if (prop.mortgaged) {
-        const next = addLog(state, `${tile.name} đang thế chấp — miễn tiền thuê.`);
         return { ...next, phase: postPhase, activeTileId: null };
       }
       if (tile.type === 'utility' && options?.utilityCardRoll) {
@@ -438,8 +441,6 @@ export function applyDeclareBankruptcy(state: GameState, playerId: PlayerId): Ga
   const ownedTileIds = getOwnedTileIds(state, playerId);
   const player = state.players[playerId];
   let next = state;
-  let bankHouses = next.bankHouses;
-  let bankHotels = next.bankHotels;
   const nextProperties: Record<number, PropertyOwnership> = { ...next.properties };
 
   if (creditorId !== 'bank') {
@@ -449,24 +450,16 @@ export function applyDeclareBankruptcy(state: GameState, playerId: PlayerId): Ga
       const prop = nextProperties[tileId];
       if (!prop) continue;
       if (prop.houses > 0 && tile.houseCost !== undefined) {
-        if (prop.houses === 5) {
-          bankHotels += 1;
-        } else {
-          bankHouses += prop.houses;
-        }
         liquidatedCash += Math.floor((prop.houses * tile.houseCost) / 2);
       }
       nextProperties[tileId] = {
         owner: creditorId,
         houses: 0,
-        mortgaged: prop.mortgaged,
       };
     }
 
     next = {
       ...next,
-      bankHouses,
-      bankHotels,
       properties: nextProperties,
     };
 
@@ -482,24 +475,14 @@ export function applyDeclareBankruptcy(state: GameState, playerId: PlayerId): Ga
     for (const tileId of ownedTileIds) {
       const prop = nextProperties[tileId];
       if (!prop) continue;
-      if (prop.houses > 0) {
-        if (prop.houses === 5) {
-          bankHotels += 1;
-        } else {
-          bankHouses += prop.houses;
-        }
-      }
       nextProperties[tileId] = {
         owner: null,
         houses: 0,
-        mortgaged: false,
       };
     }
 
     next = {
       ...next,
-      bankHouses,
-      bankHotels,
       properties: nextProperties,
     };
 

@@ -1,12 +1,5 @@
 import type { BoardTile, ColorGroup } from '../types/game';
 
-function calcMortgage(price: number): { mortgageValue: number; unmortgageCost: number } {
-  const mortgageValue = price / 2;
-  // Exact 10% interest rounded up (avoids IEEE-754 drift like 50 * 1.1 === 55.00000000000001).
-  const unmortgageCost = Math.ceil((mortgageValue * 11) / 10);
-  return { mortgageValue, unmortgageCost };
-}
-
 function makeProperty(
   id: number,
   name: string,
@@ -16,7 +9,6 @@ function makeProperty(
   rents: readonly [number, number, number, number, number, number],
   houseCost: number,
 ): BoardTile {
-  const { mortgageValue, unmortgageCost } = calcMortgage(price);
   return {
     id,
     name,
@@ -26,35 +18,30 @@ function makeProperty(
     price,
     rents,
     houseCost,
-    mortgageValue,
-    unmortgageCost,
+    sellValue: Math.floor(price / 2),
   };
 }
 
 function makeStation(id: number, name: string): BoardTile {
   const price = 200;
-  const { mortgageValue, unmortgageCost } = calcMortgage(price);
   return {
     id,
     name,
     type: 'station',
     price,
     rents: [25, 50, 100, 200, 0, 0],
-    mortgageValue,
-    unmortgageCost,
+    sellValue: Math.floor(price / 2),
   };
 }
 
 function makeUtility(id: number, name: string): BoardTile {
   const price = 150;
-  const { mortgageValue, unmortgageCost } = calcMortgage(price);
   return {
     id,
     name,
     type: 'utility',
     price,
-    mortgageValue,
-    unmortgageCost,
+    sellValue: Math.floor(price / 2),
   };
 }
 
