@@ -1,4 +1,9 @@
-import type { BoardTile as BoardTileData, GameState, PlayerId } from '../../types/game';
+import type {
+  BoardEffectPopup,
+  BoardTile as BoardTileData,
+  GameState,
+  PlayerId,
+} from '../../types/game';
 import { BoardTile } from './BoardTile';
 import { CenterBoard } from './CenterBoard';
 import { TokenLayer } from './TokenLayer';
@@ -7,6 +12,9 @@ export interface BoardProps {
   state: GameState;
   tiles: readonly BoardTileData[];
   displayPositions: Record<PlayerId, number>;
+  displayInJail: Record<PlayerId, boolean>;
+  jailFlightPlayerId: PlayerId | null;
+  boardPopups: BoardEffectPopup[];
   isDiceRolling: boolean;
   canRollDice: boolean;
   dicePrompt?: string;
@@ -23,6 +31,9 @@ export function Board({
   state,
   tiles,
   displayPositions,
+  displayInJail,
+  jailFlightPlayerId,
+  boardPopups,
   isDiceRolling,
   canRollDice,
   dicePrompt,
@@ -72,6 +83,9 @@ export function Board({
           <TokenLayer
             players={state.players}
             displayPositions={displayPositions}
+            displayInJail={displayInJail}
+            jailFlightPlayerId={jailFlightPlayerId}
+            boardPopups={boardPopups}
             currentPlayerId={state.currentPlayerId}
           />
         </div>

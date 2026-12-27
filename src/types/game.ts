@@ -124,6 +124,8 @@ export interface MovementTrace {
   playerId: PlayerId;
   path: number[];
   instant?: boolean;
+  /** True when the pawn should walk `path` to Tile 30 first, pause, then fly to Jail (Tile 10). */
+  thenJail?: boolean;
 }
 
 export interface CashEvent {
@@ -131,6 +133,16 @@ export interface CashEvent {
   playerId: PlayerId;
   delta: number;
   label: string;
+  tileId?: number;
+  trigger?: 'pass_go' | 'landing' | 'immediate';
+}
+
+export interface BoardEffectPopup {
+  id: number;
+  playerId: PlayerId;
+  tileId: number;
+  text: string;
+  tone: 'loss' | 'gain' | 'jail';
 }
 
 export interface LogEntry {

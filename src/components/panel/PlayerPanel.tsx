@@ -30,6 +30,10 @@ import './panel.css';
 export interface PlayerPanelProps {
   playerId: PlayerId;
   state: GameState;
+  /** Displayed cash synced to pawn landing animation */
+  displayCash?: number;
+  /** Displayed jail badge synced to 2-stage Go-To-Jail animation */
+  displayInJail?: boolean;
   /** Delays landing overlays (buy/card/tax/debt) while pawn is animating step-by-step */
   isAnimatingMove: boolean;
   isDiceRolling: boolean;
@@ -49,6 +53,8 @@ export interface PlayerPanelProps {
 export function PlayerPanel({
   playerId,
   state,
+  displayCash,
+  displayInJail,
   isAnimatingMove,
   isDiceRolling,
   floatingCashEvents,
@@ -65,6 +71,8 @@ export function PlayerPanel({
   const propsScrollRef = useRotatedDragScroll<HTMLDivElement>(playerId);
 
   const player = state.players[playerId];
+  const shownCash = displayCash ?? player.cash;
+  const shownInJail = displayInJail ?? player.inJail;
   const { phase, trade, pendingDebt } = state;
 
   // Determine urgency / interactivity for this rotated cockpit
@@ -309,7 +317,7 @@ export function PlayerPanel({
         </div>
 
         <div className="pp-header-right">
-          {isTurnOwner && state.consecutiveDoubles > 0 && !player.inJail && (
+          {isTurnOwner && state.consecutiveDoubles > 0 && !shownInJail && (
             state.consecutiveDoubles >= 2 ? (
               <span className="pp-mini-pill pp-mini-pill--doubles-warn">
                 ĐÔI 2/3 • CẨN THẬN TÙ!
@@ -320,7 +328,7 @@ export function PlayerPanel({
               </span>
             )
           )}
-          {player.inJail && (
+          {shownInJail && (
             <span className="pp-mini-pill pp-mini-pill--jail">
               Ở TÙ {Math.min(player.jailTurns + 1, 3)}/3
             </span>
@@ -330,8 +338,8 @@ export function PlayerPanel({
               <JailCardIcon size={12} />×{player.jailCards.length}
             </span>
           )}
-          <div className={`pp-cash ${player.cash < 100 ? 'pp-cash--low' : ''}`}>
-            {formatCash(player.cash)}
+          <div className={`pp-cash ${shownCash < 100 ? 'pp-cash--low' : ''}`}>
+            {formatCash(shownCash)}
           </div>
         </div>
       </div>

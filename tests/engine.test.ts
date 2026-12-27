@@ -768,3 +768,45 @@ describe('debt liquidation and bankruptcy', () => {
     expect(s.chanceDeck).toEqual([1, 2, 8]);
   });
 });
+
+describe('cash event timing metadata & walk-to-jail trace', () => {
+  it('tags pass-GO and landing rent/tax CashEvents with tileId and trigger', () => {
+    // Passing GO (+$200) + landing on opponent property (tile 3, rent $4)
+    let s = setPlayer(createTestState(), 'p1', { position: 38, cash: 500 });
+    s = setProp(s, 3, { owner: 'p2', houses: 0 });
+    s = gameReducer(s, { type: 'ROLL_DICE', dice: [2, 3] }); // 38 -> 39,0,1,2,3
+
+    const goEvent = s.cashEvents.find((e) => e.playerId === 'p1' && e.delta === 200);
+    expect(goEvent).toMatchObject({ tileId: 0, trigger: 'pass_go' });
+
+    const rentLoss = s.cashEvents.find((e) => e.playerId === 'p1' && e.delta === -4);
+    const rentGain = s.cashEvents.find((e) => e.playerId === 'p2' && e.delta === 4);
+    expect(rentLoss).toMatchObject({ tileId: 3, trigger: 'landing' });
+    expect(rentGain).toMatchObject({ tileId: 3, trigger: 'landing' });
+
+    // Luxury tax on tile 38
+    let st = setPlayer(createTestState(), 'p1', { position: 35, cash: 500 });
+    st = gameReducer(st, { type: 'ROLL_DICE', dice: [1, 2] });
+    const taxEvent = st.cashEvents.find((e) => e.playerId === 'p1' && e.delta === -100);
+    expect(taxEvent).toMatchObject({ tileId: 38, trigger: 'landing' });
+  });
+
+  it('preserves walk path to Tile 30 with thenJail:true, while 3x doubles and jail card stay instant', () => {
+    // Walking onto Tile 30 ("VÀO TÙ")
+    let s = setPlayer(createTestState(), 'p1', { position: 27 });
+    s = gameReducer(s, { type: 'ROLL_DICE', dice: [1, 2] });
+    expect(s.players.p1.position).toBe(10);
+    expect(s.players.p1.inJail).toBe(true);
+    expect(s.lastMovement?.thenJail).toBe(true);
+    expect(s.lastMovement?.instant).toBeUndefined();
+    expect(s.lastMovement?.path).toEqual([28, 29, 30]);
+
+    // 3rd consecutive doubles -> instant jump
+    let s3 = setPlayer(createTestState({ consecutiveDoubles: 2 }), 'p1', { position: 5 });
+    s3 = gameReducer(s3, { type: 'ROLL_DICE', dice: [2, 2] });
+    expect(s3.players.p1.inJail).toBe(true);
+    expect(s3.lastMovement?.instant).toBe(true);
+    expect(s3.lastMovement?.thenJail).toBeUndefined();
+    expect(s3.lastMovement?.path).toEqual([10]);
+  });
+});

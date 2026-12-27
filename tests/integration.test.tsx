@@ -275,4 +275,99 @@ describe('App integration', () => {
     expect(text).not.toContain('16 lá');
     expect(text).not.toContain('Nhà: 32/32');
   });
+
+  it('defers rent deduction and shows -$X popup on pawn tile only after arriving at opponent property', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.4); // 3 + 3 = 6 -> QUANG TRUNG (rent $6)
+
+    const initial = createNewGameState({
+      startingCash: 1500,
+      p1: { name: 'Minh', tokenId: 'car', color: '#E53935' },
+      p2: { name: 'Lan', tokenId: 'hat', color: '#1E88E5' },
+    });
+    const hydrated: GameState = {
+      ...initial,
+      players: {
+        ...initial.players,
+        p1: { ...initial.players.p1, position: 0, cash: 1500 },
+        p2: { ...initial.players.p2, position: 0, cash: 1500 },
+      },
+      properties: {
+        ...initial.properties,
+        6: { owner: 'p2', houses: 0 },
+      },
+    };
+    saveGameState(hydrated);
+
+    render(<App />);
+
+    const p1Panel = screen.getByRole('region', { name: 'Bảng điều khiển người chơi 1' });
+    const p2Panel = screen.getByRole('region', { name: 'Bảng điều khiển người chơi 2' });
+
+    fireEvent.click(screen.getByRole('button', { name: /Chạm để đổ xúc xắc/i }));
+    act(() => {
+      vi.advanceTimersByTime(520); // dice done, pawn steps onto tile 1
+    });
+    act(() => {
+      vi.advanceTimersByTime(140 * 2); // mid-walk (tile 3)
+    });
+
+    expect(within(p1Panel).getByText('$1.500')).toBeInTheDocument();
+    expect(within(p2Panel).getByText('$1.500')).toBeInTheDocument();
+    expect(document.querySelector('.board-effect-popup')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(140 * 5); // reach tile 6 + arrival pause
+    });
+
+    expect(within(p1Panel).getByText('$1.494')).toBeInTheDocument();
+    expect(within(p2Panel).getByText('$1.506')).toBeInTheDocument();
+    const popup = document.querySelector('.board-effect-popup--loss');
+    expect(popup).not.toBeNull();
+    expect(popup?.textContent).toBe('-$6');
+  });
+
+  it('walks onto Tile 30 (VÀO TÙ), pauses with popup, then sends pawn into Jail (Tile 10)', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.2); // 2 + 2 = 4 (tile 26 -> 27,28,29,30)
+
+    const initial = createNewGameState({
+      startingCash: 1500,
+      p1: { name: 'Minh', tokenId: 'car', color: '#E53935' },
+      p2: { name: 'Lan', tokenId: 'hat', color: '#1E88E5' },
+    });
+    const hydrated: GameState = {
+      ...initial,
+      players: {
+        ...initial.players,
+        p1: { ...initial.players.p1, position: 26, cash: 1500 },
+      },
+    };
+    saveGameState(hydrated);
+
+    render(<App />);
+
+    const p1Panel = screen.getByRole('region', { name: 'Bảng điều khiển người chơi 1' });
+
+    fireEvent.click(screen.getByRole('button', { name: /Chạm để đổ xúc xắc/i }));
+    act(() => {
+      vi.advanceTimersByTime(520); // dice done, step 1 (tile 27)
+    });
+    act(() => {
+      vi.advanceTimersByTime(140 * 3); // steps 2 (28), 3 (29), 4 (30) -> paused on Tile 30
+    });
+
+    const jailPopup = document.querySelector('.board-effect-popup--jail');
+    expect(jailPopup).not.toBeNull();
+    expect(jailPopup?.textContent).toBe('VÀO TÙ!');
+    expect(within(p1Panel).queryByText(/Ở TÙ 1\/3/)).not.toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(480); // pause ends, flight to tile 10 starts
+    });
+    expect(within(p1Panel).getByText('Ở TÙ 1/3')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(420); // flight finishes
+    });
+    expect(within(p1Panel).getByRole('button', { name: 'Kết thúc lượt' })).not.toBeDisabled();
+  });
 });

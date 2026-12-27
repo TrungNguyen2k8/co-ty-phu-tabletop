@@ -10,6 +10,7 @@ import {
   saveSoundPref,
 } from '../storage/gameStorage';
 import type {
+  BoardEffectPopup,
   CashEvent,
   GameAction,
   GamePhase,
@@ -20,7 +21,10 @@ import type {
 
 const DICE_ROLL_MS = 520;
 const STEP_MS = 140;
+const JAIL_PAUSE_MS = 480;
+const JAIL_FLIGHT_MS = 420;
 const CASH_EVENT_MS = 1600;
+const BOARD_POPUP_MS = 1500;
 
 const BUILD_AUDIO_ACTIONS = new Set<GameAction['type']>([
   'BUILD_CURRENT_TILE',
@@ -47,6 +51,10 @@ function getMaxEventId(events: CashEvent[]): number {
 export interface GameController {
   state: GameState;
   displayPositions: Record<PlayerId, number>;
+  displayCash: Record<PlayerId, number>;
+  displayInJail: Record<PlayerId, boolean>;
+  jailFlightPlayerId: PlayerId | null;
+  boardPopups: BoardEffectPopup[];
   isDiceRolling: boolean;
   isAnimatingMove: boolean;
   canRollDice: boolean;
@@ -78,6 +86,16 @@ export function useGameController(): GameController {
     p1: state.players.p1.position,
     p2: state.players.p2.position,
   }));
+  const [displayCash, setDisplayCash] = useState<Record<PlayerId, number>>(() => ({
+    p1: state.players.p1.cash,
+    p2: state.players.p2.cash,
+  }));
+  const [displayInJail, setDisplayInJail] = useState<Record<PlayerId, boolean>>(() => ({
+    p1: state.players.p1.inJail,
+    p2: state.players.p2.inJail,
+  }));
+  const [jailFlightPlayerId, setJailFlightPlayerId] = useState<PlayerId | null>(null);
+  const [boardPopups, setBoardPopups] = useState<BoardEffectPopup[]>([]);
   const [isDiceRolling, setIsDiceRolling] = useState(false);
   const [isAnimatingMove, setIsAnimatingMove] = useState(false);
   const [floatingCashEventsByPlayer, setFloatingCashEventsByPlayer] = useState<
@@ -90,9 +108,17 @@ export function useGameController(): GameController {
   );
   const [showConfirmNewGame, setShowConfirmNewGame] = useState(false);
 
+  const stateRef = useRef<GameState>(state);
+  stateRef.current = state;
+
   const diceTimerRef = useRef<number | null>(null);
   const moveTimerRef = useRef<number | null>(null);
   const cashTimersRef = useRef<Set<number>>(new Set());
+  const boardPopupTimersRef = useRef<Set<number>>(new Set());
+  const nextPopupIdRef = useRef(1);
+
+  const pendingPassGoRef = useRef<CashEvent[]>([]);
+  const pendingLandingRef = useRef<CashEvent[]>([]);
 
   const isDiceRollingRef = useRef(false);
   const isAnimatingMoveRef = useRef(false);
@@ -121,14 +147,94 @@ export function useGameController(): GameController {
     cashTimersRef.current.clear();
   }, []);
 
+  const clearBoardPopupTimers = useCallback(() => {
+    boardPopupTimersRef.current.forEach((timerId) => {
+      window.clearTimeout(timerId);
+    });
+    boardPopupTimersRef.current.clear();
+  }, []);
+
+  const spawnBoardPopup = useCallback(
+    (playerId: PlayerId, tileId: number, text: string, tone: BoardEffectPopup['tone']) => {
+      const id = nextPopupIdRef.current;
+      nextPopupIdRef.current += 1;
+      const popup: BoardEffectPopup = { id, playerId, tileId, text, tone };
+      setBoardPopups((prev) => [...prev, popup]);
+
+      const timerId = window.setTimeout(() => {
+        boardPopupTimersRef.current.delete(timerId);
+        setBoardPopups((prev) => prev.filter((item) => item.id !== id));
+      }, BOARD_POPUP_MS);
+      boardPopupTimersRef.current.add(timerId);
+    },
+    [],
+  );
+
+  const flushCashEvents = useCallback(
+    (events: CashEvent[]) => {
+      if (events.length === 0) return;
+
+      const hasGain = events.some((ev) => ev.delta > 0);
+      const hasLoss = events.some((ev) => ev.delta < 0);
+      if (hasGain) soundEngine.playGain();
+      if (hasLoss) soundEngine.playPay();
+
+      let p1Delta = 0;
+      let p2Delta = 0;
+      for (const ev of events) {
+        if (ev.playerId === 'p1') p1Delta += ev.delta;
+        else p2Delta += ev.delta;
+      }
+      if (p1Delta !== 0 || p2Delta !== 0) {
+        setDisplayCash((prev) => ({
+          p1: prev.p1 + p1Delta,
+          p2: prev.p2 + p2Delta,
+        }));
+      }
+
+      setFloatingCashEventsByPlayer((prev) => {
+        const next: Record<PlayerId, CashEvent[]> = {
+          p1: [...prev.p1],
+          p2: [...prev.p2],
+        };
+        for (const ev of events) {
+          next[ev.playerId].push(ev);
+        }
+        return next;
+      });
+
+      const newIds = new Set(events.map((ev) => ev.id));
+      const timerId = window.setTimeout(() => {
+        cashTimersRef.current.delete(timerId);
+        setFloatingCashEventsByPlayer((prev) => ({
+          p1: prev.p1.filter((ev) => !newIds.has(ev.id)),
+          p2: prev.p2.filter((ev) => !newIds.has(ev.id)),
+        }));
+      }, CASH_EVENT_MS);
+      cashTimersRef.current.add(timerId);
+
+      // Show on-pawn floating popup on the board for landing deductions & pass-GO bonuses
+      for (const ev of events) {
+        if (ev.tileId === undefined) continue;
+        if (ev.trigger === 'landing' && ev.delta < 0) {
+          spawnBoardPopup(ev.playerId, ev.tileId, `-$${Math.abs(ev.delta)}`, 'loss');
+        } else if (ev.trigger === 'pass_go' && ev.delta > 0) {
+          spawnBoardPopup(ev.playerId, ev.tileId, `+$${ev.delta}`, 'gain');
+        }
+      }
+    },
+    [spawnBoardPopup],
+  );
+
   // Cleanup all timers on unmount
   useEffect(() => {
     return () => {
       clearDiceTimer();
       clearMoveTimer();
       clearCashTimers();
+      clearBoardPopupTimers();
     };
-  }, [clearDiceTimer, clearMoveTimer, clearCashTimers]);
+  }, [clearDiceTimer, clearMoveTimer, clearCashTimers, clearBoardPopupTimers]);
 
   // Sync sound preference to Audio engine
   useEffect(() => {
@@ -184,106 +290,186 @@ export function useGameController(): GameController {
     }
   }, [state.phase]);
 
-  // Step-by-step pawn hop animation triggered by state.lastMovement.seq
-  useEffect(() => {
-    const movement = state.lastMovement;
-    if (!movement) {
-      if (!isAnimatingMoveRef.current) {
-        setDisplayPositions({
-          p1: state.players.p1.position,
-          p2: state.players.p2.position,
-        });
-      }
-      return;
-    }
-
-    if (movement.seq === lastMovementSeqRef.current) {
-      return;
-    }
-
-    lastMovementSeqRef.current = movement.seq;
-    clearMoveTimer();
-
-    if (movement.instant || movement.path.length === 0) {
-      const targetPos =
-        movement.path.length > 0
-          ? movement.path[movement.path.length - 1]
-          : state.players[movement.playerId].position;
-      setDisplayPositions((prev) => ({
-        ...prev,
-        [movement.playerId]: targetPos,
-      }));
-      if (movement.instant) {
-        soundEngine.playJail();
-      }
-      isAnimatingMoveRef.current = false;
-      setIsAnimatingMove(false);
-      return;
-    }
-
-    const { playerId, path } = movement;
-    isAnimatingMoveRef.current = true;
-    setIsAnimatingMove(true);
-
-    let stepIndex = 0;
-
-    const advanceStep = () => {
-      const nextTile = path[stepIndex];
-      setDisplayPositions((prev) => ({
-        ...prev,
-        [playerId]: nextTile,
-      }));
-      soundEngine.playStep(stepIndex);
-      stepIndex += 1;
-
-      if (stepIndex < path.length) {
-        moveTimerRef.current = window.setTimeout(advanceStep, STEP_MS);
-      } else {
-        // Brief pause on destination tile before popping landing overlay
-        moveTimerRef.current = window.setTimeout(() => {
-          moveTimerRef.current = null;
-          isAnimatingMoveRef.current = false;
-          setIsAnimatingMove(false);
-        }, STEP_MS);
-      }
-    };
-
-    advanceStep();
-  }, [state.lastMovement, state.players, clearMoveTimer]);
-
-  // Floating cash pills + gain/pay audio cues
+  // Unified state sync: coordinates pawn hopping, GO bonus timing, deferred landing cash, and 2-stage Go-To-Jail
   useEffect(() => {
     const newEvents = state.cashEvents.filter((ev) => ev.id > lastProcessedEventIdRef.current);
-    if (newEvents.length === 0) return;
+    if (newEvents.length > 0) {
+      lastProcessedEventIdRef.current = getMaxEventId(newEvents);
+    }
 
-    lastProcessedEventIdRef.current = getMaxEventId(newEvents);
+    const movement = state.lastMovement;
+    const isNewMovement = Boolean(movement && movement.seq !== lastMovementSeqRef.current);
+    const isWalk = Boolean(
+      isNewMovement && movement && !movement.instant && movement.path.length > 0,
+    );
 
-    const hasGain = newEvents.some((ev) => ev.delta > 0);
-    const hasLoss = newEvents.some((ev) => ev.delta < 0);
-    if (hasGain) soundEngine.playGain();
-    if (hasLoss) soundEngine.playPay();
-
-    setFloatingCashEventsByPlayer((prev) => {
-      const next: Record<PlayerId, CashEvent[]> = {
-        p1: [...prev.p1],
-        p2: [...prev.p2],
-      };
-      for (const ev of newEvents) {
-        next[ev.playerId].push(ev);
+    if (newEvents.length > 0) {
+      if (isWalk || isAnimatingMoveRef.current) {
+        const immediateEvents: CashEvent[] = [];
+        for (const ev of newEvents) {
+          if (ev.trigger === 'pass_go') {
+            pendingPassGoRef.current.push(ev);
+          } else if (ev.trigger === 'landing') {
+            pendingLandingRef.current.push(ev);
+          } else {
+            immediateEvents.push(ev);
+          }
+        }
+        flushCashEvents(immediateEvents);
+      } else {
+        flushCashEvents(newEvents);
       }
-      return next;
-    });
+    }
 
-    const newIds = new Set(newEvents.map((ev) => ev.id));
-    const timerId = window.setTimeout(() => {
-      cashTimersRef.current.delete(timerId);
-      setFloatingCashEventsByPlayer((prev) => ({
-        p1: prev.p1.filter((ev) => !newIds.has(ev.id)),
-        p2: prev.p2.filter((ev) => !newIds.has(ev.id)),
-      }));
-    }, CASH_EVENT_MS);
-    cashTimersRef.current.add(timerId);
-  }, [state.cashEvents]);
+    if (isNewMovement && movement) {
+      lastMovementSeqRef.current = movement.seq;
+      clearMoveTimer();
+
+      if (movement.instant || movement.path.length === 0) {
+        const targetPos =
+          movement.path.length > 0
+            ? movement.path[movement.path.length - 1]
+            : state.players[movement.playerId].position;
+        setJailFlightPlayerId(null);
+        setDisplayPositions((prev) => ({
+          ...prev,
+          [movement.playerId]: targetPos,
+        }));
+        setDisplayCash({
+          p1: state.players.p1.cash,
+          p2: state.players.p2.cash,
+        });
+        setDisplayInJail({
+          p1: state.players.p1.inJail,
+          p2: state.players.p2.inJail,
+        });
+        if (movement.instant) {
+          soundEngine.playJail();
+          if (state.players[movement.playerId].inJail) {
+            spawnBoardPopup(movement.playerId, 10, 'VÀO TÙ!', 'jail');
+          }
+        }
+        isAnimatingMoveRef.current = false;
+        setIsAnimatingMove(false);
+        return;
+      }
+
+      const { playerId, path, thenJail } = movement;
+      isAnimatingMoveRef.current = true;
+      setIsAnimatingMove(true);
+
+      let stepIndex = 0;
+
+      const finishMoveSync = () => {
+        const latest = stateRef.current;
+        isAnimatingMoveRef.current = false;
+        setIsAnimatingMove(false);
+        setJailFlightPlayerId(null);
+        setDisplayCash({
+          p1: latest.players.p1.cash,
+          p2: latest.players.p2.cash,
+        });
+        setDisplayInJail({
+          p1: latest.players.p1.inJail,
+          p2: latest.players.p2.inJail,
+        });
+      };
+
+      const advanceStep = () => {
+        const nextTile = path[stepIndex];
+        setDisplayPositions((prev) => ({
+          ...prev,
+          [playerId]: nextTile,
+        }));
+        soundEngine.playStep(stepIndex);
+
+        if (nextTile === 0 && pendingPassGoRef.current.length > 0) {
+          const goEvents = pendingPassGoRef.current;
+          pendingPassGoRef.current = [];
+          flushCashEvents(goEvents);
+        }
+
+        stepIndex += 1;
+
+        if (stepIndex < path.length) {
+          moveTimerRef.current = window.setTimeout(advanceStep, STEP_MS);
+          return;
+        }
+
+        const landingTile = path[path.length - 1];
+
+        if (thenJail) {
+          if (pendingPassGoRef.current.length > 0) {
+            const goEvents = pendingPassGoRef.current;
+            pendingPassGoRef.current = [];
+            flushCashEvents(goEvents);
+          }
+          // Pause clearly on Tile 30 ("VÀO TÙ") before flying into Jail cell (Tile 10)
+          spawnBoardPopup(playerId, landingTile, 'VÀO TÙ!', 'jail');
+          moveTimerRef.current = window.setTimeout(() => {
+            soundEngine.playJail();
+            setJailFlightPlayerId(playerId);
+            setDisplayPositions((prev) => ({
+              ...prev,
+              [playerId]: 10,
+            }));
+            setDisplayInJail((prev) => ({
+              ...prev,
+              [playerId]: true,
+            }));
+
+            moveTimerRef.current = window.setTimeout(() => {
+              moveTimerRef.current = null;
+              finishMoveSync();
+            }, JAIL_FLIGHT_MS);
+          }, JAIL_PAUSE_MS);
+          return;
+        }
+
+        // Normal landing: brief pause on destination tile before deducting rent/tax & opening overlays
+        moveTimerRef.current = window.setTimeout(() => {
+          moveTimerRef.current = null;
+          if (pendingPassGoRef.current.length > 0) {
+            const goEvents = pendingPassGoRef.current;
+            pendingPassGoRef.current = [];
+            flushCashEvents(goEvents);
+          }
+          if (pendingLandingRef.current.length > 0) {
+            const landEvents = pendingLandingRef.current;
+            pendingLandingRef.current = [];
+            flushCashEvents(landEvents);
+          }
+          const latest = stateRef.current;
+          if (
+            latest.phase === 'DEBT_RESOLUTION' &&
+            latest.pendingDebt?.debtorId === playerId
+          ) {
+            soundEngine.playPay();
+            spawnBoardPopup(playerId, landingTile, `Nợ $${latest.pendingDebt.amount}`, 'loss');
+          }
+          finishMoveSync();
+        }, STEP_MS);
+      };
+
+      advanceStep();
+      return;
+    }
+
+    if (!isAnimatingMoveRef.current) {
+      setDisplayPositions({
+        p1: state.players.p1.position,
+        p2: state.players.p2.position,
+      });
+      setDisplayCash({
+        p1: state.players.p1.cash,
+        p2: state.players.p2.cash,
+      });
+      setDisplayInJail({
+        p1: state.players.p1.inJail,
+        p2: state.players.p2.inJail,
+      });
+    }
+  }, [state, clearMoveTimer, flushCashEvents, spawnBoardPopup]);
 
   const dispatch = useCallback((action: GameAction) => {
     soundEngine.unlock();
@@ -294,7 +480,12 @@ export function useGameController(): GameController {
   }, []);
 
   const scheduleDiceAction = useCallback(
-    (action: Extract<GameAction, { type: 'ROLL_DICE' | 'JAIL_ROLL_DOUBLES' | 'ROLL_UTILITY_CARD_DICE' }>) => {
+    (
+      action: Extract<
+        GameAction,
+        { type: 'ROLL_DICE' | 'JAIL_ROLL_DOUBLES' | 'ROLL_UTILITY_CARD_DICE' }
+      >,
+    ) => {
       if (isDiceRollingRef.current || isAnimatingMoveRef.current) return;
 
       const currentPlayer = state.players[state.currentPlayerId];
@@ -356,19 +547,26 @@ export function useGameController(): GameController {
       clearDiceTimer();
       clearMoveTimer();
       clearCashTimers();
+      clearBoardPopupTimers();
+      pendingPassGoRef.current = [];
+      pendingLandingRef.current = [];
       isDiceRollingRef.current = false;
       isAnimatingMoveRef.current = false;
       lastMovementSeqRef.current = 0;
       lastProcessedEventIdRef.current = 0;
       setIsDiceRolling(false);
       setIsAnimatingMove(false);
+      setJailFlightPlayerId(null);
+      setBoardPopups([]);
       setDisplayPositions({ p1: 0, p2: 0 });
+      setDisplayCash({ p1: config.startingCash, p2: config.startingCash });
+      setDisplayInJail({ p1: false, p2: false });
       setFloatingCashEventsByPlayer({ p1: [], p2: [] });
       setInspectedTileId(null);
       setShowConfirmNewGame(false);
       rawDispatch({ type: 'START_GAME', config });
     },
-    [clearDiceTimer, clearMoveTimer, clearCashTimers],
+    [clearDiceTimer, clearMoveTimer, clearCashTimers, clearBoardPopupTimers],
   );
 
   const inspectTile = useCallback((tileId: number) => {
@@ -422,19 +620,26 @@ export function useGameController(): GameController {
     clearDiceTimer();
     clearMoveTimer();
     clearCashTimers();
+    clearBoardPopupTimers();
+    pendingPassGoRef.current = [];
+    pendingLandingRef.current = [];
     isDiceRollingRef.current = false;
     isAnimatingMoveRef.current = false;
     lastMovementSeqRef.current = 0;
     lastProcessedEventIdRef.current = 0;
     setIsDiceRolling(false);
     setIsAnimatingMove(false);
+    setJailFlightPlayerId(null);
+    setBoardPopups([]);
     setDisplayPositions({ p1: 0, p2: 0 });
+    setDisplayCash({ p1: 1500, p2: 1500 });
+    setDisplayInJail({ p1: false, p2: false });
     setFloatingCashEventsByPlayer({ p1: [], p2: [] });
     setInspectedTileId(null);
     setShowConfirmNewGame(false);
     clearGameState();
     rawDispatch({ type: 'RESET_TO_SETUP' });
-  }, [clearDiceTimer, clearMoveTimer, clearCashTimers]);
+  }, [clearDiceTimer, clearMoveTimer, clearCashTimers, clearBoardPopupTimers]);
 
   const canRollDice =
     !isDiceRolling &&
@@ -458,6 +663,10 @@ export function useGameController(): GameController {
   return {
     state,
     displayPositions,
+    displayCash,
+    displayInJail,
+    jailFlightPlayerId,
+    boardPopups,
     isDiceRolling,
     isAnimatingMove,
     canRollDice,

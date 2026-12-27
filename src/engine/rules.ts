@@ -1,6 +1,7 @@
 import { getTileById } from '../data/boardData';
 import type {
   CardDeck,
+  CashEvent,
   GamePhase,
   GameState,
   PlayerId,
@@ -57,14 +58,28 @@ export function addLog(state: GameState, text: string): GameState {
   };
 }
 
+export interface CashEventMeta {
+  tileId?: number;
+  trigger?: CashEvent['trigger'];
+}
+
 export function recordCashEvent(
   state: GameState,
   playerId: PlayerId,
   delta: number,
   label: string,
+  meta?: CashEventMeta,
 ): GameState {
   const id = state.nextEventId;
-  const cashEvents = [...state.cashEvents, { id, playerId, delta, label }].slice(-MAX_CASH_EVENTS);
+  const event: CashEvent = {
+    id,
+    playerId,
+    delta,
+    label,
+    ...(meta?.tileId !== undefined ? { tileId: meta.tileId } : {}),
+    ...(meta?.trigger ? { trigger: meta.trigger } : {}),
+  };
+  const cashEvents = [...state.cashEvents, event].slice(-MAX_CASH_EVENTS);
   return {
     ...state,
     cashEvents,
@@ -77,11 +92,12 @@ export function adjustPlayerCash(
   playerId: PlayerId,
   delta: number,
   label: string,
+  meta?: CashEventMeta,
 ): GameState {
   if (delta === 0) return state;
   const player = state.players[playerId];
   let next = updatePlayer(state, playerId, { cash: player.cash + delta });
-  next = recordCashEvent(next, playerId, delta, label);
+  next = recordCashEvent(next, playerId, delta, label, meta);
   return next;
 }
 
@@ -160,6 +176,7 @@ export function chargePlayer(
   reason: string,
   returnPhase: GamePhase,
   pendingMoveSteps?: number,
+  meta?: CashEventMeta,
 ): GameState {
   if (amount <= 0) {
     return { ...state, phase: returnPhase };
@@ -167,9 +184,9 @@ export function chargePlayer(
 
   const debtor = state.players[debtorId];
   if (debtor.cash >= amount) {
-    let next = adjustPlayerCash(state, debtorId, -amount, reason);
+    let next = adjustPlayerCash(state, debtorId, -amount, reason, meta);
     if (creditorId !== 'bank') {
-      next = adjustPlayerCash(next, creditorId, amount, reason);
+      next = adjustPlayerCash(next, creditorId, amount, reason, meta);
       next = addLog(
         next,
         `${debtor.name} trả $${amount} cho ${next.players[creditorId].name} (${reason}).`,
@@ -199,9 +216,29 @@ export function chargePlayer(
   return next;
 }
 
-export function sendToJail(state: GameState, playerId: PlayerId, reason: string): GameState {
+export function sendToJail(
+  state: GameState,
+  playerId: PlayerId,
+  reason: string,
+  options?: { preserveWalkPath?: number[] },
+): GameState {
   const player = state.players[playerId];
   const nextSeq = (state.lastMovement?.seq ?? 0) + 1;
+  const preserveWalkPath = options?.preserveWalkPath;
+  const lastMovement =
+    preserveWalkPath && preserveWalkPath.length > 0
+      ? {
+          seq: nextSeq,
+          playerId,
+          path: preserveWalkPath,
+          thenJail: true,
+        }
+      : {
+          seq: nextSeq,
+          playerId,
+          path: [10],
+          instant: true,
+        };
   let next = updatePlayer(state, playerId, {
     position: 10,
     inJail: true,
@@ -213,12 +250,7 @@ export function sendToJail(state: GameState, playerId: PlayerId, reason: string)
     canRollAgain: false,
     activeCard: null,
     activeTileId: null,
-    lastMovement: {
-      seq: nextSeq,
-      playerId,
-      path: [10],
-      instant: true,
-    },
+    lastMovement,
     phase: 'AWAIT_END_TURN',
   };
   next = addLog(next, `${player.name}: ${reason}`);
@@ -248,7 +280,16 @@ export function resolveLanding(
       return { ...next, phase: postPhase, activeTileId: null };
     }
     case 'go_to_jail': {
-      return sendToJail(state, playerId, 'Vào Tù ngay lập tức! Không nhận $200.');
+      const preserveWalkPath =
+        state.lastMovement &&
+        state.lastMovement.playerId === playerId &&
+        !state.lastMovement.instant &&
+        state.lastMovement.path.length > 0
+          ? state.lastMovement.path
+          : undefined;
+      return sendToJail(state, playerId, 'Vào Tù ngay lập tức! Không nhận $200.', {
+        preserveWalkPath,
+      });
     }
     case 'chance':
     case 'community': {
@@ -284,6 +325,8 @@ export function resolveLanding(
         100,
         'Thuế đặc biệt',
         postPhase,
+        undefined,
+        { tileId, trigger: 'landing' },
       );
     }
     case 'property':
@@ -325,6 +368,8 @@ export function resolveLanding(
         rent,
         reason,
         postPhase,
+        undefined,
+        { tileId, trigger: 'landing' },
       );
     }
   }
@@ -346,7 +391,10 @@ export function movePlayerForwardSteps(
     lastMovement: { seq: nextSeq, playerId, path },
   };
   if (passedGo) {
-    next = adjustPlayerCash(next, playerId, 200, 'Qua ô BẮT ĐẦU');
+    next = adjustPlayerCash(next, playerId, 200, 'Qua ô BẮT ĐẦU', {
+      tileId: 0,
+      trigger: 'pass_go',
+    });
     next = addLog(next, `${player.name} đi qua ô BẮT ĐẦU — nhận $200.`);
   }
   return resolveLanding(next, playerId, to, diceTotal, options);
@@ -387,7 +435,10 @@ export function movePlayerToTile(
     lastMovement: { seq: nextSeq, playerId, path },
   };
   if (collectGoIfPassed && passedGo) {
-    next = adjustPlayerCash(next, playerId, 200, 'Qua ô BẮT ĐẦU');
+    next = adjustPlayerCash(next, playerId, 200, 'Qua ô BẮT ĐẦU', {
+      tileId: 0,
+      trigger: 'pass_go',
+    });
     next = addLog(next, `${player.name} đi qua ô BẮT ĐẦU — nhận $200.`);
   }
   return resolveLanding(next, playerId, targetTileId, diceTotal, options);

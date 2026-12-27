@@ -788,3 +788,88 @@
 .title-deed-close-btn:hover {
   background: #2f3430;
 }
+
+/* Smooth glide when flying from Tile 30 (Go To Jail) into Tile 10 (Jail cell) */
+.token-pawn-mover--jail-flight {
+  transition: left 400ms cubic-bezier(0.22, 1, 0.36, 1), top 400ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 6 !important;
+}
+
+/* On-pawn effect popups (-$X, +$200, VÀO TÙ!, Nợ $X) */
+.board-popup-anchor {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 12;
+}
+
+.board-popup-rotator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.board-popup-rotator--p1 {
+  transform: rotate(90deg);
+}
+
+.board-popup-rotator--p2 {
+  transform: rotate(-90deg);
+}
+
+@keyframes board-popup-float {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.75);
+  }
+  16% {
+    opacity: 1;
+    transform: translateY(-10px) scale(1.12);
+  }
+  32% {
+    opacity: 1;
+    transform: translateY(-18px) scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: translateY(-28px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-42px) scale(0.92);
+  }
+}
+
+.board-effect-popup {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 2px solid #1c1f1d;
+  font-size: clamp(11px, 1.9cqw, 14px);
+  font-weight: 900;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: #fffdf8;
+  box-shadow: 0 4px 10px rgba(28, 31, 29, 0.36);
+  animation: board-popup-float 1.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.board-effect-popup--loss {
+  background: #dc2626;
+}
+
+.board-effect-popup--gain {
+  background: #15803d;
+}
+
+.board-effect-popup--jail {
+  background: #ea580c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .token-pawn-mover--jail-flight {
+    transition: none !important;
+  }
+  .board-effect-popup {
+    animation: none !important;
+  }
+}

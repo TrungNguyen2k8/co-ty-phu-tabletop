@@ -42,6 +42,8 @@ export function App() {
           <PlayerPanel
             playerId="p1"
             state={state}
+            displayCash={controller.displayCash.p1}
+            displayInJail={controller.displayInJail.p1}
             isAnimatingMove={controller.isAnimatingMove}
             isDiceRolling={controller.isDiceRolling}
             floatingCashEvents={controller.floatingCashEventsByPlayer.p1}
@@ -64,6 +66,9 @@ export function App() {
           state={state}
           tiles={BOARD_TILES}
           displayPositions={controller.displayPositions}
+          displayInJail={controller.displayInJail}
+          jailFlightPlayerId={controller.jailFlightPlayerId}
+          boardPopups={controller.boardPopups}
           isDiceRolling={controller.isDiceRolling}
           canRollDice={controller.canRollDice}
           dicePrompt={controller.dicePrompt}
@@ -82,6 +87,8 @@ export function App() {
           <PlayerPanel
             playerId="p2"
             state={state}
+            displayCash={controller.displayCash.p2}
+            displayInJail={controller.displayInJail.p2}
             isAnimatingMove={controller.isAnimatingMove}
             isDiceRolling={controller.isDiceRolling}
             floatingCashEvents={controller.floatingCashEventsByPlayer.p2}
