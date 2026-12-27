@@ -1,0 +1,20 @@
+{
+  "name": "Cờ Tỷ Phú Tabletop",
+  "short_name": "Cờ Tỷ Phú",
+  "description": "Cờ Tỷ Phú 2 người chơi đối diện trên tablet — phiên bản Việt Nam chạy offline.",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#D7EAD8",
+  "theme_color": "#D7EAD8",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

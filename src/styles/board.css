@@ -1,0 +1,857 @@
+/* Outer wooden/paper board frame inside center column */
+.board-frame {
+  --board-pad: clamp(5px, 0.9vmin, 10px);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: var(--board-pad);
+  background: linear-gradient(145deg, #efe7d5 0%, var(--frame-bg) 52%, #ded4bc 100%);
+  border-left: 2px solid var(--frame-dark);
+  border-right: 2px solid var(--frame-dark);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.board-surface {
+  position: relative;
+  width: calc(var(--board-size) - var(--board-pad) * 2 - 4px);
+  height: calc(var(--board-size) - var(--board-pad) * 2 - 4px);
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+  background: var(--tile-border);
+  border: 2px solid var(--tile-border);
+  box-shadow: 0 2px 12px rgba(28, 31, 29, 0.22);
+  overflow: hidden;
+}
+
+/* Exact 11x11 Monopoly track grid (total units = 1.45 + 9 + 1.45 = 11.9) */
+.board-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.45fr repeat(9, 1fr) 1.45fr;
+  grid-template-rows: 1.45fr repeat(9, 1fr) 1.45fr;
+  width: 100%;
+  height: 100%;
+  background: var(--tile-border);
+  container-type: size;
+}
+
+/* Base tile */
+.board-tile {
+  position: relative;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-right: 1px solid var(--tile-border);
+  border-bottom: 1px solid var(--tile-border);
+  background: var(--tile-bg);
+  color: var(--ink);
+  overflow: hidden;
+  text-align: center;
+  transition: background-color 120ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Remove double border on outer edges */
+.board-tile--edge-right {
+  border-right: none;
+}
+
+.board-tile--edge-bottom {
+  border-bottom: none;
+}
+
+.board-tile:hover {
+  background: var(--tile-bg-hover);
+}
+
+.board-tile:focus-visible {
+  outline: 2px solid var(--deck-chance);
+  outline-offset: -2px;
+  z-index: 4;
+}
+
+.board-tile--corner {
+  background: var(--tile-bg-corner);
+}
+
+/* Highlight tile when a player's token is currently focused or tile selected */
+.board-tile--active {
+  box-shadow: inset 0 0 0 2px rgba(232, 93, 38, 0.72);
+}
+
+/* Rotated inner layout: top of .tile-inner ALWAYS faces the center felt */
+.tile-inner {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.board-tile--bottom .tile-inner {
+  inset: 0;
+  transform: none;
+}
+
+.board-tile--top .tile-inner {
+  inset: 0;
+  transform: rotate(180deg);
+}
+
+/*
+ * Left/Right tiles are 1.45fr wide × 1fr tall.
+ * Pre-rotation swapped box: width = 1/1.45 = 68.9655%, height = 1.45/1 = 145%.
+ * After rotating ±90deg, it fits the grid cell down to the sub-pixel!
+ */
+.board-tile--left .tile-inner {
+  top: 50%;
+  left: 50%;
+  width: 68.9655%;
+  height: 145%;
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.board-tile--right .tile-inner {
+  top: 50%;
+  left: 50%;
+  width: 68.9655%;
+  height: 145%;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+
+/* Property color bar facing center felt */
+.tile-color-bar {
+  position: relative;
+  flex: 0 0 22%;
+  width: 100%;
+  border-bottom: 1px solid var(--tile-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 0 1px;
+  overflow: hidden;
+}
+
+.tile-buildings {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 100%;
+  height: 100%;
+}
+
+/* Body of non-corner tile */
+.tile-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5% 4% 8%;
+  min-height: 0;
+  gap: 2%;
+}
+
+.tile-body--no-bar {
+  padding-top: 9%;
+}
+
+.tile-name {
+  font-size: clamp(5.8px, 1.05cqw, 9.5px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+  color: var(--ink);
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 100%;
+}
+
+.tile-name--tight {
+  font-size: clamp(5.4px, 0.96cqw, 8.7px);
+  -webkit-line-clamp: 3;
+}
+
+.tile-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+}
+
+.tile-icon-wrap svg {
+  width: clamp(12px, 3.1cqw, 24px);
+  height: clamp(12px, 3.1cqw, 24px);
+  display: block;
+}
+
+.tile-price {
+  font-size: clamp(6px, 1.05cqw, 9.5px);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--ink-soft);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+/* Outer-edge owner color indicator */
+.tile-owner-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 7%;
+  min-height: 3px;
+  border-top: 1px solid rgba(28, 31, 29, 0.45);
+  z-index: 2;
+}
+
+/* Translucent diagonal mortgaged stamp */
+.tile-mortgage-stamp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(250, 247, 240, 0.56);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.tile-mortgage-stamp span {
+  display: inline-block;
+  transform: rotate(-28deg);
+  padding: 1px 3px;
+  border: 1.5px solid var(--danger);
+  border-radius: 2px;
+  background: rgba(255, 250, 245, 0.92);
+  color: var(--danger);
+  font-size: clamp(5.2px, 0.88cqw, 8px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+/* Corner tiles */
+.corner-inner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6%;
+  gap: 3%;
+  pointer-events: none;
+}
+
+.corner-inner--go {
+  background: linear-gradient(135deg, #faf7f0 0%, #f5efe0 100%);
+  transform: rotate(-45deg);
+}
+
+.corner-inner--parking {
+  transform: rotate(135deg);
+}
+
+.corner-inner--gotojail {
+  transform: rotate(-135deg);
+}
+
+.corner-label {
+  font-size: clamp(6.8px, 1.3cqw, 11.5px);
+  font-weight: 900;
+  line-height: 1.05;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+
+.corner-sub {
+  font-size: clamp(5.5px, 0.92cqw, 8.2px);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--go-red);
+}
+
+.corner-icon svg {
+  width: clamp(18px, 4.4cqw, 36px);
+  height: clamp(18px, 4.4cqw, 36px);
+}
+
+/* Jail (tile 10) upright split: inner cell top-right, visiting rim bottom-left */
+.corner-jail {
+  position: absolute;
+  inset: 0;
+  background: #ede6d6;
+  pointer-events: none;
+}
+
+.corner-jail-cell {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 66%;
+  height: 66%;
+  background: var(--jail-orange);
+  border-left: 1.5px solid var(--tile-border);
+  border-bottom: 1.5px solid var(--tile-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2%;
+  padding: 4%;
+}
+
+.corner-jail-cell-inner {
+  width: 78%;
+  height: 78%;
+  background: var(--tile-bg);
+  border: 1.5px solid var(--tile-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  transform: rotate(45deg);
+}
+
+.corner-jail-text {
+  font-size: clamp(4.8px, 0.78cqw, 7px);
+  font-weight: 900;
+  text-transform: uppercase;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.corner-jail-visit-left {
+  position: absolute;
+  left: 6%;
+  top: 34%;
+  transform: rotate(90deg);
+  transform-origin: left center;
+  font-size: clamp(5.2px, 0.85cqw, 7.6px);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.corner-jail-visit-bottom {
+  position: absolute;
+  bottom: 5%;
+  left: 52%;
+  transform: translateX(-50%);
+  font-size: clamp(5.2px, 0.85cqw, 7.6px);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+/* Center felt region (rows 2..10, cols 2..10) */
+.board-center {
+  grid-column: 2 / 11;
+  grid-row: 2 / 11;
+  position: relative;
+  z-index: var(--z-center);
+  background:
+    radial-gradient(circle at 50% 50%, #e1f1e2 0%, var(--board-felt) 62%, var(--board-felt-deep) 100%);
+  border-right: 1px solid var(--tile-border);
+  border-bottom: 1px solid var(--tile-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 3%;
+}
+
+/* Subtle decorative double inset frame on the felt */
+.board-center::before {
+  content: '';
+  position: absolute;
+  inset: 2.2%;
+  border: 1px solid rgba(28, 31, 29, 0.14);
+  pointer-events: none;
+  border-radius: 4px;
+}
+
+.board-brand {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  pointer-events: none;
+  margin-bottom: 2.5%;
+}
+
+.board-brand-banner {
+  padding: 0.6cqw 2.4cqw;
+  background: #c8282b;
+  color: #fffdf8;
+  border: 2px solid var(--tile-border);
+  border-radius: 3px;
+  box-shadow: 0 3px 0 rgba(28, 31, 29, 0.25);
+  font-family: var(--font-display);
+  font-size: clamp(14px, 3.3cqw, 28px);
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  line-height: 1.05;
+  text-transform: uppercase;
+}
+
+.board-brand-sub {
+  margin-top: 0.6cqw;
+  font-size: clamp(7px, 1.15cqw, 10px);
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: rgba(28, 31, 29, 0.56);
+}
+
+/* Card deck stacks */
+.board-deck {
+  position: absolute;
+  width: 24%;
+  aspect-ratio: 1.56 / 1;
+  border-radius: 5px;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.board-deck--community {
+  top: 7.5%;
+  left: 6%;
+  transform: rotate(-18deg);
+  background: var(--deck-community);
+  border: 2px solid #fffdf8;
+  box-shadow:
+    3px 3px 0 var(--deck-community-dark),
+    5px 5px 0 rgba(255, 253, 248, 0.9),
+    7px 7px 0 var(--deck-community-dark),
+    8px 10px 16px rgba(28, 31, 29, 0.22);
+}
+
+.board-deck--chance {
+  bottom: 7.5%;
+  right: 6%;
+  transform: rotate(-18deg);
+  background: var(--deck-chance);
+  border: 2px solid #fffdf8;
+  box-shadow:
+    3px 3px 0 var(--deck-chance-dark),
+    5px 5px 0 rgba(255, 253, 248, 0.9),
+    7px 7px 0 var(--deck-chance-dark),
+    8px 10px 16px rgba(28, 31, 29, 0.22);
+}
+
+.board-deck-inner {
+  width: 100%;
+  height: 100%;
+  border: 1.5px dashed rgba(255, 253, 248, 0.85);
+  border-radius: 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #fffdf8;
+  padding: 4%;
+}
+
+.board-deck-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(22px, 3.8cqw, 32px);
+  height: clamp(22px, 3.8cqw, 32px);
+  border-radius: 999px;
+  background: #fffdf8;
+  border: 1.5px solid var(--tile-border);
+  box-shadow: 0 1px 3px rgba(28, 31, 29, 0.25);
+  flex-shrink: 0;
+}
+
+.board-deck-badge svg {
+  width: 72%;
+  height: 72%;
+  display: block;
+}
+
+.board-deck-title {
+  font-size: clamp(7px, 1.35cqw, 12px);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1;
+  text-align: center;
+}
+
+.board-deck-count {
+  font-size: clamp(6px, 0.95cqw, 9px);
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+/* Discreet top-right utility toolbar inside center felt */
+.center-utils {
+  position: absolute;
+  top: 4.5%;
+  right: 4.5%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 6;
+}
+
+.center-util-btn {
+  width: clamp(32px, 5cqw, 40px);
+  height: clamp(32px, 5cqw, 40px);
+  border-radius: 8px;
+  border: 1.5px solid var(--tile-border);
+  background: rgba(253, 251, 245, 0.92);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 0 rgba(28, 31, 29, 0.2);
+  transition: transform 100ms ease, background-color 120ms ease;
+}
+
+.center-util-btn:hover {
+  background: #ffffff;
+}
+
+.center-util-btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 rgba(28, 31, 29, 0.2);
+}
+
+/* Bottom-left bank stock pill */
+.center-bank-pill {
+  position: absolute;
+  bottom: 4.5%;
+  left: 4.5%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(253, 251, 245, 0.88);
+  border: 1.5px solid rgba(28, 31, 29, 0.45);
+  font-size: clamp(8.5px, 1.35cqw, 11.5px);
+  font-weight: 800;
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(28, 31, 29, 0.12);
+  pointer-events: none;
+}
+
+.center-bank-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* Interactive dice area */
+.dice-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 112px;
+  min-height: 72px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  background: rgba(253, 251, 245, 0.46);
+  transition: transform 120ms ease, background-color 150ms ease, border-color 150ms ease;
+  z-index: 5;
+}
+
+.dice-box--interactive {
+  border-color: var(--deck-chance);
+  background: rgba(253, 251, 245, 0.94);
+  cursor: pointer;
+}
+
+.dice-box--interactive:hover {
+  transform: scale(1.03);
+}
+
+.dice-box--interactive:active {
+  transform: scale(0.98);
+}
+
+.dice-box--idle {
+  border-color: rgba(28, 31, 29, 0.16);
+  cursor: default;
+}
+
+.dice-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 1.8cqw, 14px);
+}
+
+.dice-die {
+  width: clamp(42px, 7.6cqw, 62px);
+  height: clamp(42px, 7.6cqw, 62px);
+  display: block;
+  filter: drop-shadow(0 3px 4px rgba(28, 31, 29, 0.22));
+}
+
+.dice-prompt {
+  font-size: clamp(9.5px, 1.45cqw, 12px);
+  font-weight: 800;
+  color: var(--deck-chance-dark);
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.dice-total-chip {
+  font-size: clamp(9px, 1.35cqw, 11px);
+  font-weight: 800;
+  color: var(--ink-soft);
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(253, 251, 245, 0.72);
+  border: 1px solid rgba(28, 31, 29, 0.18);
+  white-space: nowrap;
+}
+
+/* Pawn overlay layer */
+.token-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: var(--z-tokens);
+}
+
+.token-pawn-mover {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  transition: left 180ms var(--ease-spring), top 180ms var(--ease-spring);
+  will-change: left, top, transform;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.token-pawn-badge {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(22px, 4.1cqw, 34px);
+  height: clamp(22px, 4.1cqw, 34px);
+  border-radius: 999px;
+  background: #fffdf8;
+  border: 2px solid var(--tile-border);
+  box-shadow:
+    0 2px 6px rgba(28, 31, 29, 0.34),
+    inset 0 0 0 2px var(--pawn-color, #1c1f1d);
+}
+
+.token-pawn-badge--active {
+  box-shadow:
+    0 0 0 3px rgba(255, 253, 248, 0.92),
+    0 0 0 5px var(--pawn-color, #e85d26),
+    0 4px 10px rgba(28, 31, 29, 0.38);
+}
+
+.token-pawn-badge svg {
+  width: 72%;
+  height: 72%;
+}
+
+.token-pawn-tag {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 3px;
+  border-radius: 4px;
+  font-size: 7px;
+  font-weight: 900;
+  line-height: 1.25;
+  color: #fffdf8;
+  border: 1px solid var(--tile-border);
+  letter-spacing: 0.02em;
+}
+
+/* Title Deed modal */
+.title-deed-rotator {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.title-deed-card {
+  width: min(310px, 88vw);
+  max-height: min(500px, 86dvh);
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 8px;
+  overflow: auto;
+}
+
+.title-deed-card--p1 {
+  transform: rotate(90deg);
+}
+
+.title-deed-card--p2 {
+  transform: rotate(-90deg);
+}
+
+.title-deed-header {
+  padding: 10px 8px;
+  border: 1.5px solid var(--tile-border);
+  border-radius: 3px;
+  text-align: center;
+}
+
+.title-deed-kicker {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.88;
+}
+
+.title-deed-name {
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 900;
+  text-transform: uppercase;
+  line-height: 1.15;
+}
+
+.title-deed-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.title-deed-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--tile-border);
+  background: #f5efe2;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.title-deed-badge--mortgaged {
+  background: #fee2e2;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.title-deed-badge--monopoly {
+  background: #dcfce7;
+  border-color: var(--house-green);
+  color: var(--house-green);
+}
+
+.title-deed-rents {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.title-deed-rents td {
+  padding: 3px 4px;
+  border-bottom: 1px dotted rgba(28, 31, 29, 0.25);
+}
+
+.title-deed-rents tr:last-child td {
+  border-bottom: none;
+}
+
+.title-deed-rents td:last-child {
+  text-align: right;
+  font-weight: 800;
+}
+
+.title-deed-rents tr.is-current td {
+  background: rgba(232, 93, 38, 0.14);
+  font-weight: 900;
+}
+
+.title-deed-meta {
+  border-top: 1.5px solid var(--tile-border);
+  padding-top: 6px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 8px;
+  font-size: 11.5px;
+}
+
+.title-deed-meta strong {
+  text-align: right;
+}
+
+.title-deed-note {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--ink-soft);
+  text-align: center;
+  padding: 4px 2px 0;
+}
+
+.title-deed-close-btn {
+  min-height: 40px;
+  width: 100%;
+  border-radius: 6px;
+  border: 1.5px solid var(--tile-border);
+  background: var(--ink);
+  color: #fffdf8;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.title-deed-close-btn:hover {
+  background: #2f3430;
+}

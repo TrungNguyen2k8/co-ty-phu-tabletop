@@ -1,0 +1,232 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-body);
+  color: var(--ink);
+  background: var(--frame-bg);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* 3-column tabletop shell: P1 cockpit | square board | P2 cockpit */
+.tabletop-shell {
+  --board-size: min(100dvh, calc(100vw - 360px));
+  --slot-w: calc((100vw - var(--board-size)) / 2);
+  --slot-h: 100dvh;
+  display: grid;
+  grid-template-columns: var(--slot-w) var(--board-size) var(--slot-w);
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 50%, #efe8d8 0%, var(--frame-bg) 70%, #dcd2b9 100%);
+}
+
+.player-slot {
+  position: relative;
+  width: var(--slot-w);
+  height: var(--slot-h);
+  overflow: hidden;
+  background: transparent;
+}
+
+/* Swapped pre-rotation dimensions so the cockpit fills 100% of its slot */
+.player-stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--slot-h);
+  height: var(--slot-w);
+  transform-origin: center center;
+  background: var(--panel-bg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.player-slot--p1 .player-stage {
+  transform: translate(-50%, -50%) rotate(90deg);
+  border-top: 2px solid var(--frame-dark);
+  box-shadow: 0 -2px 10px rgba(28, 31, 29, 0.08);
+}
+
+.player-slot--p2 .player-stage {
+  transform: translate(-50%, -50%) rotate(-90deg);
+  border-top: 2px solid var(--frame-dark);
+  box-shadow: 0 -2px 10px rgba(28, 31, 29, 0.08);
+}
+
+/* Reusable overlay sitting strictly inside a player cockpit */
+.panel-overlay {
+  position: absolute;
+  inset: 4px;
+  z-index: var(--z-panel-overlay);
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--panel-bg);
+  border: 1.5px solid var(--tile-border);
+  box-shadow: var(--paper-shadow);
+}
+
+/* Classic double-bordered white paper Title Deed card */
+.title-deed-paper {
+  background: #fffdf8;
+  color: var(--ink);
+  border: 2px solid var(--tile-border);
+  box-shadow:
+    inset 0 0 0 3px #fffdf8,
+    inset 0 0 0 4.5px var(--tile-border),
+    var(--paper-shadow-lg);
+  border-radius: 6px;
+}
+
+/* Modal backdrop floating above the board */
+.board-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(24, 28, 25, 0.48);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+/* Animations */
+@keyframes dice-tumble {
+  0% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  20% {
+    transform: translateY(-9px) rotate(-18deg) scale(1.06);
+  }
+  45% {
+    transform: translateY(2px) rotate(14deg) scale(0.97);
+  }
+  70% {
+    transform: translateY(-5px) rotate(-10deg) scale(1.03);
+  }
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes dice-glow {
+  0%, 100% {
+    box-shadow:
+      0 0 0 0 rgba(232, 93, 38, 0.45),
+      0 6px 14px rgba(28, 31, 29, 0.16);
+  }
+  50% {
+    box-shadow:
+      0 0 0 8px rgba(232, 93, 38, 0.08),
+      0 8px 18px rgba(28, 31, 29, 0.22);
+  }
+}
+
+@keyframes cash-float {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.92);
+  }
+  15% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.06);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -34px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -52px) scale(0.95);
+  }
+}
+
+@keyframes pawn-hop {
+  0% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  45% {
+    transform: translate(-50%, -76%) scale(1.16);
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@keyframes card-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-dice-tumble {
+  animation: dice-tumble 0.48s var(--ease-spring) infinite;
+}
+
+.animate-dice-tumble-alt {
+  animation: dice-tumble 0.42s var(--ease-spring) reverse infinite;
+}
+
+.animate-dice-glow {
+  animation: dice-glow 1.6s ease-in-out infinite;
+}
+
+.animate-cash-float {
+  animation: cash-float 1.45s var(--ease-spring) forwards;
+}
+
+.animate-pawn-hop {
+  animation: pawn-hop 0.24s var(--ease-spring);
+}
+
+.animate-card-pop {
+  animation: card-pop 0.22s var(--ease-spring) both;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .animate-dice-tumble,
+  .animate-dice-tumble-alt,
+  .animate-dice-glow,
+  .animate-cash-float,
+  .animate-pawn-hop,
+  .animate-card-pop {
+    animation: none !important;
+  }
+
+  .token-pawn-mover {
+    transition: none !important;
+  }
+}
