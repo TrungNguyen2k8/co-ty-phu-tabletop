@@ -246,7 +246,7 @@ export function TitleDeedModal({
             {tile.type === 'jail' && 'Đang bị giam: chờ đổ đôi, trả $50, hoặc dùng thẻ Ra Tù. Dừng bình thường chỉ là thăm tù.'}
             {tile.type === 'free_parking' && 'Ô nghỉ ngơi an toàn, không thu tiền và không có quỹ thưởng.'}
             {tile.type === 'go_to_jail' && 'Chuyển thẳng vào ô Tù, không được nhận $200 khi đi qua Bắt Đầu.'}
-            {tile.type === 'tax' && tile.taxType === 'income' && 'Chọn nộp 10% tổng tài sản hoặc $200 tiền mặt cho ngân hàng.'}
+            {tile.type === 'tax' && tile.taxType === 'income' && 'Tự động trừ số nhỏ hơn giữa 10% tổng tài sản và $200 cho ngân hàng.'}
             {tile.type === 'tax' && tile.taxType === 'luxury' && 'Nộp $100 thuế xa xỉ cho ngân hàng.'}
             {tile.type === 'chance' && 'Rút 1 lá bài Cơ Hội và thực hiện hiệu ứng ngay lập tức.'}
             {tile.type === 'community' && 'Rút 1 lá bài Khí Vận và thực hiện hiệu ứng ngay lập tức.'}

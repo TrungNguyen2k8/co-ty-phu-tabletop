@@ -184,12 +184,29 @@ describe('setup and turn progression', () => {
 
     let sTax = setPlayer(createTestState(), 'p1', { position: 1, cash: 1000 });
     sTax = setProp(sTax, 1, { owner: 'p1', houses: 0 }); // price 60
-    sTax = gameReducer(sTax, { type: 'ROLL_DICE', dice: [1, 2] }); // lands on 4
-    expect(sTax.phase).toBe('TAX_CHOICE');
     expect(computeIncomeTax10Percent(sTax, 'p1')).toBe(106); // floor((1000 + 60) / 10)
-    sTax = gameReducer(sTax, { type: 'CHOOSE_INCOME_TAX', mode: 'percent10' });
+    sTax = gameReducer(sTax, { type: 'ROLL_DICE', dice: [1, 2] }); // lands on 4 -> auto-deducts min($200, $106) = $106
     expect(sTax.players.p1.cash).toBe(894);
     expect(sTax.phase).toBe('AWAIT_END_TURN');
+    expect(sTax.cashEvents[sTax.cashEvents.length - 1]).toMatchObject({
+      playerId: 'p1',
+      delta: -106,
+      tileId: 4,
+      trigger: 'landing',
+    });
+
+    // When 10% > $200, auto-deducts $200
+    let sTaxRich = setPlayer(createTestState(), 'p1', { position: 1, cash: 2500 });
+    expect(computeIncomeTax10Percent(sTaxRich, 'p1')).toBe(250);
+    sTaxRich = gameReducer(sTaxRich, { type: 'ROLL_DICE', dice: [1, 2] }); // lands on 4 -> min($200, $250) = $200
+    expect(sTaxRich.players.p1.cash).toBe(2300);
+    expect(sTaxRich.phase).toBe('AWAIT_END_TURN');
+    expect(sTaxRich.cashEvents[sTaxRich.cashEvents.length - 1]).toMatchObject({
+      playerId: 'p1',
+      delta: -200,
+      tileId: 4,
+      trigger: 'landing',
+    });
 
     let sLux = setPlayer(createTestState(), 'p1', { position: 35, cash: 500 });
     sLux = gameReducer(sLux, { type: 'ROLL_DICE', dice: [1, 2] }); // lands on 38
@@ -628,12 +645,13 @@ describe('Chance & Community Chest cards', () => {
   });
 
   it('Chance #9 moves back 3 steps: 7->4 Income Tax, 36->33 Community Chest chain', () => {
-    let s1 = setPlayer(createTestState(), 'p1', { position: 4 });
+    let s1 = setPlayer(createTestState(), 'p1', { position: 4, cash: 1500 });
     s1 = { ...s1, chanceDeck: [9] };
     s1 = gameReducer(s1, { type: 'ROLL_DICE', dice: [1, 2] }); // lands on 7
     s1 = gameReducer(s1, { type: 'APPLY_ACTIVE_CARD' });
     expect(s1.players.p1.position).toBe(4);
-    expect(s1.phase).toBe('TAX_CHOICE');
+    expect(s1.players.p1.cash).toBe(1350); // auto-deducts min($200, 10% of $1500 = $150)
+    expect(s1.phase).toBe('AWAIT_END_TURN');
 
     let s2 = setPlayer(createTestState(), 'p1', { position: 33 });
     s2 = { ...s2, chanceDeck: [9], communityDeck: [2] }; // CC #2 gain $200

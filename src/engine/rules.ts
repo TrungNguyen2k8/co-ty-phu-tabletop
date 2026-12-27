@@ -8,7 +8,7 @@ import type {
   PlayerState,
   PropertyOwnership,
 } from '../types/game';
-import { computeRent, getOpponentId, getOwnedTileIds } from './selectors';
+import { computeIncomeTax10Percent, computeRent, getOpponentId, getOwnedTileIds } from './selectors';
 
 const MAX_LOGS = 30;
 const MAX_CASH_EVENTS = 20;
@@ -315,8 +315,19 @@ export function resolveLanding(
     }
     case 'tax': {
       if (tile.taxType === 'income') {
-        const next = addLog(state, `${player.name} vào ô THUẾ THU NHẬP — chọn trả $200 hoặc 10%.`);
-        return { ...next, phase: 'TAX_CHOICE', activeTileId: tileId };
+        const tenPercent = computeIncomeTax10Percent(state, playerId);
+        const amount = Math.min(200, tenPercent);
+        const label = tenPercent <= 200 ? 'Thuế thu nhập (10%)' : 'Thuế thu nhập ($200)';
+        return chargePlayer(
+          { ...state, activeTileId: null },
+          playerId,
+          'bank',
+          amount,
+          label,
+          postPhase,
+          undefined,
+          { tileId, trigger: 'landing' },
+        );
       }
       return chargePlayer(
         { ...state, activeTileId: null },

@@ -61,7 +61,6 @@ export type GamePhase =
   | 'AWAIT_BUILD_DECISION'
   | 'CARD_DISPLAY'
   | 'AWAIT_UTILITY_CARD_ROLL'
-  | 'TAX_CHOICE'
   | 'DEBT_RESOLUTION'
   | 'TRADE_COMPOSE'
   | 'TRADE_REVIEW'
@@ -186,7 +185,6 @@ export type GameAction =
   | { type: 'SKIP_BUY' }
   | { type: 'APPLY_ACTIVE_CARD' }
   | { type: 'ROLL_UTILITY_CARD_DICE'; dice?: [number, number] }
-  | { type: 'CHOOSE_INCOME_TAX'; mode: 'percent10' | 'flat200' }
   | { type: 'BUILD_CURRENT_TILE' }
   | { type: 'SKIP_BUILD' }
   | { type: 'SELL_HOUSE'; playerId: PlayerId; tileId: number }

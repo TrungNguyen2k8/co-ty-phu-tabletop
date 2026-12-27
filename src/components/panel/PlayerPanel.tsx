@@ -21,7 +21,6 @@ import { ConfirmNewGameOverlay } from './ConfirmNewGameOverlay';
 import { DebtOverlay } from './DebtOverlay';
 import { JailOverlay } from './JailOverlay';
 import { PropertyManagerOverlay } from './PropertyManagerOverlay';
-import { TaxChoiceOverlay } from './TaxChoiceOverlay';
 import { TradeOverlay } from './TradeOverlay';
 import { TradeReviewOverlay } from './TradeReviewOverlay';
 import { formatCash, getShortTileName, getTileBandColor, sortOwnedTileIds } from './panelUtils';
@@ -210,10 +209,6 @@ export function PlayerPanel({
           onDispatch={onDispatch}
         />
       );
-    }
-
-    if (phase === 'TAX_CHOICE') {
-      return <TaxChoiceOverlay state={state} playerId={playerId} onDispatch={onDispatch} />;
     }
 
     return null;

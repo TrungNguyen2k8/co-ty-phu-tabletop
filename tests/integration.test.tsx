@@ -70,8 +70,12 @@ describe('App integration', () => {
     expect(saved.phase).not.toBe('SETUP');
     expect(saved.players.p1.name).toBe('Minh');
     expect(saved.players.p1.position).toBe(4);
+    expect(saved.players.p1.cash).toBe(1350); // auto-deducts min($200, 10% of $1500 = $150)
     expect(saved.dice).toEqual([2, 2]);
     expect(saved.rollSeq).toBe(1);
+    const popup = document.querySelector('.board-effect-popup--loss');
+    expect(popup).not.toBeNull();
+    expect(popup?.textContent).toBe('-$150');
   });
 
   it('opens paper Title Deed modal rotated to active player for purchasable tiles and ignores corners', () => {

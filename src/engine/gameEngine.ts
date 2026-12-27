@@ -28,7 +28,6 @@ import {
   canSellHouseOnTile,
   canSellProperty,
   canTradeTile,
-  computeIncomeTax10Percent,
   computeRent,
   getOpponentId,
 } from './selectors';
@@ -392,23 +391,6 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         prop.owner,
         rent,
         `Tiền thuê 10× tại ${tile.name}`,
-        postPhase,
-      );
-    }
-
-    case 'CHOOSE_INCOME_TAX': {
-      if (state.phase !== 'TAX_CHOICE') return state;
-      const playerId = state.currentPlayerId;
-      const amount =
-        action.mode === 'percent10' ? computeIncomeTax10Percent(state, playerId) : 200;
-      const label = action.mode === 'percent10' ? 'Thuế thu nhập (10%)' : 'Thuế thu nhập ($200)';
-      const postPhase = getPostResolutionPhase(state);
-      return chargePlayer(
-        { ...state, activeTileId: null },
-        playerId,
-        'bank',
-        amount,
-        label,
         postPhase,
       );
     }
